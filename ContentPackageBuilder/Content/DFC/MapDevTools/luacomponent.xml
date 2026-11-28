@@ -1,10 +1,10 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Items>
-  <Item name="" identifier="dfc_luacomponent" variantof="dfc_lua2component" descriptionidentifier="dfc_lua2component">
+  <Item name="" identifier="dfc_luacomponent" variantof="dfc_lua2component" descriptionidentifier="dfc_lua2component" hideinmenus="true">
     <DfcLua2Component />
     <DfcLuaComponent />
   </Item>
-  <Item name="" identifier="dfc_luacomponent16io" variantof="dfc_lua2component" descriptionidentifier="dfc_lua2component">
+  <Item name="" identifier="dfc_luacomponent16io" variantof="dfc_lua2component" descriptionidentifier="dfc_lua2component" hideinmenus="true">
     <DfcLua2Component />
     <DfcLuaComponent />
   </Item>

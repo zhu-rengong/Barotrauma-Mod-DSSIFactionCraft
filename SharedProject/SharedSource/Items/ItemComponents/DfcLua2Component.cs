@@ -1,15 +1,16 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using Barotrauma.Networking;
 using HarmonyLib;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Interop;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace DSSIFactionCraft.Items.Components;
 
-internal partial class DfcLua2Component : ItemComponent
+internal partial class DfcLua2Component : ItemComponent, IClientSerializable, IServerSerializable
 {
 #if SERVER
     public const bool IsServer = true;
@@ -27,45 +28,132 @@ internal partial class DfcLua2Component : ItemComponent
     private const string LOCAL_NAME_LUA_ITEM = "luaItem";
     private const string LOCAL_NAME_OUT = "out";
     private const string LOCAL_NAME_CLEAR = nameof(clear);
-    private const string LOCAL_NAME_SYNC = nameof(sync);
-    private const string UPVALUE_NAME_LOADED = nameof(loaded);
-    private const string UPVALUE_NAME_UPD = nameof(upd);
+    private const string LOCAL_NAME_READ_MEMORY = nameof(readMemory);
+    private const string LOCAL_NAME_WRITE_MEMORY = nameof(writeMemory);
+    private const string LOCAL_NAME_NET_SEND = nameof(netSend);
+    private const string UPVALUE_NAME_ON_ITEM_LOADED = nameof(onItemLoaded);
+    private const string UPVALUE_NAME_ON_MAP_LOADED = "loaded";
+    private const string UPVALUE_NAME_ON_SAVE = nameof(onSave);
+    private const string UPVALUE_NAME_UPDATE = "upd";
     private const string UPVALUE_NAME_INP = nameof(inp);
-    private const string UPVALUE_NAME_SENDER = nameof(sender);
-    private const string UPVALUE_NAME_SENDERS = nameof(senders);
+    private const string UPVALUE_NAME_OUT_SENDER = "sender";
+    private const string UPVALUE_NAME_INP_SENDERS = "senders";
+    private const string UPVALUE_NAME_NET_RECEIVE = nameof(netReceive);
 
     private static readonly Regex inpRegex = new(@"^signal_in(\d+)$");
     private static readonly Regex outRegex = new(@"^signal_out(\d+)$");
-
-    private ButtonTerminal? networkComponent;
-    private SerializableProperty? signals;
-    private int signalsLength;
-    private ButtonTerminal.EventData[]? syncEventDatas;
-    private Item.ChangePropertyEventData signalsChangePropertyEventData;
 
     private readonly Dictionary<int, Connection> outPinMappingConnection = [];
     private readonly Dictionary<Connection, int> inpConnectionMappingPin = [];
 
     private string chunk = string.Empty;
+    private string memory = string.Empty;
     private Script? script;
-    private DynValue loaded = DynValue.Nil;
-    private DynValue upd = DynValue.Nil;
+    private DynValue onItemLoaded = DynValue.Nil;
+    private DynValue onMapLoaded = DynValue.Nil;
+    private DynValue onSave = DynValue.Nil;
+    private DynValue update = DynValue.Nil;
     private DynValue inp = DynValue.Nil;
-    private DynValue sender = DynValue.Nil;
-    private DynValue senders = DynValue.Nil;
+    private DynValue outSender = DynValue.Nil;
+    private DynValue inpSenders = DynValue.Nil;
+    private DynValue netReceive = DynValue.Nil;
+
+    private void HandleException(string source, InterpreterException e, bool terminate = false)
+    {
+        void LogError(string? location = null, string? lines = null)
+        {
+            string message = location is null
+                ? $"[{Item}] [{source}] {e.Message}"
+                : lines is null
+                    ? $"[{Item}] [{source}] {e.Message}\n{new string(' ', 4)}at {location}"
+                    : $"[{Item}] [{source}] {e.Message}\n{new string(' ', 4)}at {location}, source:\n{lines}";
+
+            LuaCsLogger.LogError(message, LuaCsMessageOrigin.LuaMod);
+        }
+
+        if (script is not null
+            && Traverse.Create(script).Field("m_MainProcessor").GetValue() is { } scriptMainProcessor
+            && Traverse.Create(scriptMainProcessor).Method("GetCurrentSourceRef", e.InstructionPtr).GetValue<SourceRef>() is { } sref)
+        {
+            int chunkRelativeToCodeStartLineOffset = 21;
+            int chunkRelativeToCodeEndLineOffset = 12;
+            string? location;
+            string? errorSource;
+            SourceCode sc = script.GetSourceCode(sref.SourceIdx);
+
+            string GetLinesToPrint(int fromLine, int toLine, int extendedLines = 5)
+            {
+                int extendedForwardLines = extendedLines / 2;
+                int extendedBackwardLines = extendedLines - extendedForwardLines;
+                int discardLines = Math.Max(1 + chunkRelativeToCodeStartLineOffset - (sref.FromLine - extendedBackwardLines), 0);
+                extendedBackwardLines -= discardLines;
+                extendedForwardLines += discardLines;
+                int startLine = sref.FromLine - extendedBackwardLines;
+                int endLine = Math.Min(sref.ToLine + extendedForwardLines, (sc.Lines.Length - 1) - chunkRelativeToCodeEndLineOffset); // Line 0 of sc.Lines is an auto-generated comment, so we need to account for the extra line in sc.Lines.
+                int lineColumnWidth = Math.Max(
+                    (startLine - chunkRelativeToCodeStartLineOffset).ToString().Length,
+                    (endLine - chunkRelativeToCodeStartLineOffset).ToString().Length);
+                return string.Join(
+                    '\n',
+                    Enumerable.Range(startLine, endLine - startLine + 1)
+                        .Select(line => $"{(line - chunkRelativeToCodeStartLineOffset).ToString().PadLeft(lineColumnWidth, '0')}.{new string(' ', 4)}{sc.Lines[line]}")
+                );
+            }
+
+            if (sref.IsClrLocation)
+            {
+                location = "[clr]";
+                errorSource = null;
+            }
+            else if (sref.FromLine == sref.ToLine)
+            {
+                if (sref.FromChar == sref.ToChar)
+                {
+                    location = $"{sc.Name}:({sref.FromLine - chunkRelativeToCodeStartLineOffset},{sref.FromChar})";
+                }
+                else
+                {
+                    location = $"{sc.Name}:({sref.FromLine - chunkRelativeToCodeStartLineOffset},{sref.FromChar}-{sref.ToChar})";
+                }
+                errorSource = GetLinesToPrint(sref.FromLine, sref.ToLine);
+            }
+            else
+            {
+                location = $"{sc.Name}:({sref.FromLine - chunkRelativeToCodeStartLineOffset},{sref.FromChar}-{sref.ToLine - chunkRelativeToCodeStartLineOffset},{sref.ToChar})";
+                errorSource = GetLinesToPrint(sref.FromLine, sref.ToLine);
+            }
+            LogError(location, errorSource);
+        }
+        else
+        {
+            LogError();
+        }
+
+        if (terminate) { Terminate(); }
+    }
+
+    private void Terminate()
+    {
+        script = null;
+        onItemLoaded = DynValue.Nil;
+        onMapLoaded = DynValue.Nil;
+        onSave = DynValue.Nil;
+        update = DynValue.Nil;
+        inp = DynValue.Nil;
+        outSender = DynValue.Nil;
+        inpSenders = DynValue.Nil;
+        netReceive = DynValue.Nil;
+    }
 
     public override bool UpdateWhenInactive => true;
 
-    [InGameEditable]
-    [Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    [InGameEditable, Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
     public bool CompileInSingleplayer { get; set; }
 
-    [InGameEditable]
-    [Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    [InGameEditable, Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
     public bool CompileOnClientInMultiplayer { get; set; }
 
-    [InGameEditable]
-    [Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    [InGameEditable, Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
     public bool CompileOnServerInMultiplayer { get; set; }
 
     private bool AllowCompile => GameMain.IsSingleplayer
@@ -74,8 +162,18 @@ internal partial class DfcLua2Component : ItemComponent
             ? CompileOnClientInMultiplayer
             : CompileOnServerInMultiplayer;
 
-    [Serialize(false, IsPropertySaveable.Yes, description: "Can the properties of the component be edited in-game in multiplayer. Use to prevent clients uploading a malicious code to the server.")]
-    [Editable]
+    [InGameEditable, Serialize("", IsPropertySaveable.Yes, description: "The currently stored value.", alwaysUseInstanceValues: true)]
+    public string Memory
+    {
+        get { return memory; }
+        set
+        {
+            if (memory == value) { return; }
+            memory = value;
+        }
+    }
+
+    [Editable, Serialize(false, IsPropertySaveable.Yes, description: "Can the properties of the component be edited in-game in multiplayer. Use to prevent clients uploading a malicious code to the server.")]
     public bool AllowInGameEditingInMultiplayer { get; set; }
 
     [InGameEditable]
@@ -100,7 +198,7 @@ internal partial class DfcLua2Component : ItemComponent
             {
                 script = LuaCsSetup.Instance.Lua;
 
-                DynValue initialize = script.DoString($@"
+                var initialize = script.DoString($@"
 return function(_)
     local {LOCAL_NAME_IS_CLIENT} = _.{LOCAL_NAME_IS_CLIENT}
     local {LOCAL_NAME_IS_SERVER} = _.{LOCAL_NAME_IS_SERVER}
@@ -110,47 +208,59 @@ return function(_)
     local {LOCAL_NAME_LUA_ITEM} = _.{LOCAL_NAME_LUA_ITEM}
     local {LOCAL_NAME_OUT} = _.{LOCAL_NAME_OUT}
     local {LOCAL_NAME_CLEAR} = _.{LOCAL_NAME_CLEAR}
-    local {LOCAL_NAME_SYNC} = _.{LOCAL_NAME_SYNC}
-    local {UPVALUE_NAME_LOADED}
-    local {UPVALUE_NAME_UPD}
+    local {LOCAL_NAME_READ_MEMORY} = _.{LOCAL_NAME_READ_MEMORY}
+    local {LOCAL_NAME_WRITE_MEMORY} = _.{LOCAL_NAME_WRITE_MEMORY}
+    local {LOCAL_NAME_NET_SEND} = _.{LOCAL_NAME_NET_SEND}
+    local {UPVALUE_NAME_ON_ITEM_LOADED}
+    local {UPVALUE_NAME_ON_MAP_LOADED}
+    local {UPVALUE_NAME_ON_SAVE}
+    local {UPVALUE_NAME_UPDATE}
     local {UPVALUE_NAME_INP}
-    local {UPVALUE_NAME_SENDER}
-    local {UPVALUE_NAME_SENDERS}
+    local {UPVALUE_NAME_OUT_SENDER}
+    local {UPVALUE_NAME_INP_SENDERS}
+    local {UPVALUE_NAME_NET_RECEIVE}
 {chunk}
     return function()
         return
-            {UPVALUE_NAME_LOADED},
-            {UPVALUE_NAME_UPD},
+            {UPVALUE_NAME_ON_ITEM_LOADED},
+            {UPVALUE_NAME_ON_MAP_LOADED},
+            {UPVALUE_NAME_ON_SAVE},
+            {UPVALUE_NAME_UPDATE},
             {UPVALUE_NAME_INP},
-            {UPVALUE_NAME_SENDER},
-            {UPVALUE_NAME_SENDERS}
+            {UPVALUE_NAME_OUT_SENDER},
+            {UPVALUE_NAME_INP_SENDERS},
+            {UPVALUE_NAME_NET_RECEIVE}
     end
 end", codeFriendlyName: null);
 
-                Table args = new(script)
-                {
-                    [LOCAL_NAME_IS_CLIENT] = IsClient,
-                    [LOCAL_NAME_IS_SERVER] = IsServer,
-                    [LOCAL_NAME_IS_SINGLEPLAYER] = GameMain.IsSingleplayer,
-                    [LOCAL_NAME_IS_MULTIPLAYER] = GameMain.IsMultiplayer,
-                    [LOCAL_NAME_GET_TOTAL_TIME] = DynValue.NewCallback((ctx, _) => DynValue.NewNumber(Timing.TotalTime)),
-                    [LOCAL_NAME_LUA_ITEM] = item,
-                    [LOCAL_NAME_OUT] = UserData.Create(this, new OutDescriptor()),
-                    [LOCAL_NAME_CLEAR] = DynValue.NewCallback(clear),
-                    [LOCAL_NAME_SYNC] = DynValue.NewCallback(sync)
-                };
-
-                Closure internalClosure = script.Call(initialize, DynValue.NewTable(args)).Function;
+                var args = new Table(script);
+                args[LOCAL_NAME_IS_CLIENT] = IsClient;
+                args[LOCAL_NAME_IS_SERVER] = IsServer;
+                args[LOCAL_NAME_IS_SINGLEPLAYER] = GameMain.IsSingleplayer;
+                args[LOCAL_NAME_IS_MULTIPLAYER] = GameMain.IsMultiplayer;
+                args[LOCAL_NAME_GET_TOTAL_TIME] = DynValue.NewCallback((ctx, args) => DynValue.NewNumber(Timing.TotalTime));
+                args[LOCAL_NAME_LUA_ITEM] = this;
+                args[LOCAL_NAME_OUT] = UserData.Create(this, new OutDescriptor());
+                args[LOCAL_NAME_CLEAR] = DynValue.NewCallback(clear);
+                args[LOCAL_NAME_READ_MEMORY] = DynValue.NewCallback(readMemory);
+                args[LOCAL_NAME_WRITE_MEMORY] = DynValue.NewCallback(writeMemory);
+                args[LOCAL_NAME_NET_SEND] = DynValue.NewCallback(netSend);
+                var internalClosure = script.Call(initialize, DynValue.NewTable(args)).Function;
 
                 Dictionary<string, DynValue> nameMapUpvalue = new(
                     Enumerable.Range(0, internalClosure.GetUpvaluesCount())
-                        .Select(i => KeyValuePair.Create(internalClosure.GetUpvalueName(i), internalClosure.GetUpvalue(i))));
-
-                loaded = nameMapUpvalue[UPVALUE_NAME_LOADED];
-                upd = nameMapUpvalue[UPVALUE_NAME_UPD];
+                    .Select(i =>
+                        KeyValuePair.Create(internalClosure.GetUpvalueName(i), internalClosure.GetUpvalue(i))
+                    )
+                );
+                onItemLoaded = nameMapUpvalue[UPVALUE_NAME_ON_ITEM_LOADED];
+                onMapLoaded = nameMapUpvalue[UPVALUE_NAME_ON_MAP_LOADED];
+                onSave = nameMapUpvalue[UPVALUE_NAME_ON_SAVE];
+                update = nameMapUpvalue[UPVALUE_NAME_UPDATE];
                 inp = nameMapUpvalue[UPVALUE_NAME_INP];
-                sender = nameMapUpvalue[UPVALUE_NAME_SENDER];
-                senders = nameMapUpvalue[UPVALUE_NAME_SENDERS];
+                outSender = nameMapUpvalue[UPVALUE_NAME_OUT_SENDER];
+                inpSenders = nameMapUpvalue[UPVALUE_NAME_INP_SENDERS];
+                netReceive = nameMapUpvalue[UPVALUE_NAME_NET_RECEIVE];
             }
             catch (SyntaxErrorException e)
             {
@@ -169,90 +279,14 @@ end", codeFriendlyName: null);
         {
             UserData.RegisterType<DfcLua2Component>();
         }
+
+        if (!UserData.IsTypeRegistered<DfcLuaComponent>())
+        {
+            UserData.RegisterType<DfcLuaComponent>();
+        }
     }
 
     public DfcLua2Component(Item item, ContentXElement element) : base(item, element) { }
-
-    private void Terminate()
-    {
-        script = null;
-        loaded = DynValue.Nil;
-        upd = DynValue.Nil;
-        inp = DynValue.Nil;
-        sender = DynValue.Nil;
-        senders = DynValue.Nil;
-    }
-
-    private void HandleException(string source, InterpreterException e, bool terminate = false)
-    {
-        void LogError(string? location = null, string? lines = null)
-        {
-            string message = location is null
-                ? $"[{Item}] [{source}] {e.Message}"
-                : lines is null
-                    ? $"[{Item}] [{source}] {e.Message}\n{new string(' ', 4)}at {location}"
-                    : $"[{Item}] [{source}] {e.Message}\n{new string(' ', 4)}at {location}, source:\n{lines}";
-
-            Plugin.LoggerService.LogError(message);
-        }
-
-        if (script is not null
-            && Traverse.Create(script).Field("m_MainProcessor").GetValue() is { } scriptMainProcessor
-            && Traverse.Create(scriptMainProcessor).Method("GetCurrentSourceRef", e.InstructionPtr).GetValue<SourceRef>() is { } sref)
-        {
-            const int chunkRelativeToCodeStartLineOffset = 16;
-            const int chunkRelativeToCodeEndLineOffset = 9;
-
-            SourceCode sc = script.GetSourceCode(sref.SourceIdx);
-            string? location;
-            string? errorSource;
-
-            string GetLinesToPrint(int fromLine, int toLine, int extendedLines = 5)
-            {
-                int extendedForwardLines = extendedLines / 2;
-                int extendedBackwardLines = extendedLines - extendedForwardLines;
-                int discardLines = Math.Max(1 + chunkRelativeToCodeStartLineOffset - (sref.FromLine - extendedBackwardLines), 0);
-                extendedBackwardLines -= discardLines;
-                extendedForwardLines += discardLines;
-                int startLine = sref.FromLine - extendedBackwardLines;
-                int endLine = Math.Min(sref.ToLine + extendedForwardLines, (sc.Lines.Length - 1) - chunkRelativeToCodeEndLineOffset);
-                int lineColumnWidth = Math.Max(
-                    (startLine - chunkRelativeToCodeStartLineOffset).ToString().Length,
-                    (endLine - chunkRelativeToCodeStartLineOffset).ToString().Length);
-
-                return string.Join(
-                    '\n',
-                    Enumerable.Range(startLine, endLine - startLine + 1)
-                        .Select(line => $"{(line - chunkRelativeToCodeStartLineOffset).ToString().PadLeft(lineColumnWidth, '0')}.{new string(' ', 4)}{sc.Lines[line]}"));
-            }
-
-            if (sref.IsClrLocation)
-            {
-                location = "[clr]";
-                errorSource = null;
-            }
-            else if (sref.FromLine == sref.ToLine)
-            {
-                location = sref.FromChar == sref.ToChar
-                    ? $"{sc.Name}:({sref.FromLine - chunkRelativeToCodeStartLineOffset},{sref.FromChar})"
-                    : $"{sc.Name}:({sref.FromLine - chunkRelativeToCodeStartLineOffset},{sref.FromChar}-{sref.ToChar})";
-                errorSource = GetLinesToPrint(sref.FromLine, sref.ToLine);
-            }
-            else
-            {
-                location = $"{sc.Name}:({sref.FromLine - chunkRelativeToCodeStartLineOffset},{sref.FromChar}-{sref.ToLine - chunkRelativeToCodeStartLineOffset},{sref.ToChar})";
-                errorSource = GetLinesToPrint(sref.FromLine, sref.ToLine);
-            }
-
-            LogError(location, errorSource);
-        }
-        else
-        {
-            LogError();
-        }
-
-        if (terminate) { Terminate(); }
-    }
 
     private sealed class OutDescriptor : IUserDataDescriptor
     {
@@ -292,7 +326,7 @@ end", codeFriendlyName: null);
                 DataType.Number => value.Number.ToString(CultureInfo.InvariantCulture),
                 DataType.String => value.String,
                 _ => throw new ScriptRuntimeException($"pin {pin} outputs an invalid value type '{value.Type}'!")
-            }, sender: luaComponent.sender.IsNotNil() ? luaComponent.sender.ToObject<Character>() : null), connection);
+            }, sender: luaComponent.outSender.IsNotNil() ? luaComponent.outSender.ToObject<Character>() : null), connection);
 
             return true;
         }
@@ -311,31 +345,62 @@ end", codeFriendlyName: null);
         return DynValue.Nil;
     }
 
-    private DynValue sync(ScriptExecutionContext executionContext, CallbackArguments args)
+    private DynValue readMemory(ScriptExecutionContext executionContext, CallbackArguments args)
     {
+        return DynValue.NewString(Memory);
+    }
+
+    private DynValue writeMemory(ScriptExecutionContext executionContext, CallbackArguments args)
+    {
+        string value = args.AsType(0, nameof(writeMemory), DataType.String, false).String;
+        Memory = value;
+        return DynValue.Nil;
+    }
+
 #if SERVER
-        if (networkComponent is null || syncEventDatas is null) { return DynValue.Nil; }
+    public void ServerEventRead(IReadMessage msg, Client c)
+#elif CLIENT
+    public void ClientEventRead(IReadMessage msg, float sendingTime)
+#endif
+    {
+        string message = msg.ReadString();
+        if (script is null || netReceive.Type != DataType.Function) { return; }
 
-        Table syncTable = args.AsType(0, nameof(sync), DataType.Table, false).Table;
-        GameMain.NetworkMember.CreateEntityEvent(item, signalsChangePropertyEventData);
-
-        for (int i = 0; i < signalsLength; i++)
+        try
         {
-            int pin = i + 1;
-            DynValue value = syncTable.Get(pin);
-            networkComponent.Signals[i] = value.Type switch
-            {
-                DataType.Nil => string.Empty,
-                DataType.Number => value.Number.ToString(CultureInfo.InvariantCulture),
-                DataType.String => value.String,
-                _ => throw new ScriptRuntimeException($"sync pin {pin} with an invalid value type '{value.Type}'!")
-            };
-
-            if (value.Type != DataType.Nil)
-            {
-                item.CreateServerEvent(networkComponent, syncEventDatas[i]);
-            }
+#if SERVER
+            script.Call(netReceive, DynValue.NewString(message), c);
+#elif CLIENT
+            script.Call(netReceive, DynValue.NewString(message));
+#endif
         }
+        catch (ScriptRuntimeException e)
+        {
+            HandleException(nameof(netReceive), e, terminate: true);
+        }
+    }
+
+#if SERVER
+    public void ServerEventWrite(IWriteMessage msg, Client c, NetEntityEvent.IData extraData)
+#elif CLIENT
+    public void ClientEventWrite(IWriteMessage msg, NetEntityEvent.IData extraData)
+#endif
+    {
+        msg.WriteString(ExtractEventData<EventData>(extraData).Message);
+    }
+
+    private DynValue netSend(ScriptExecutionContext executionContext, CallbackArguments args)
+    {
+        if (GameMain.IsSingleplayer)
+        {
+            throw new ScriptRuntimeException($"function netSend is not available in singleplayer.");
+        }
+
+        string message = args.AsType(0, nameof(netSend), DataType.String, false).String;
+#if SERVER
+        item.CreateServerEvent(this, new EventData(message));
+#elif CLIENT
+        item.CreateClientEvent(this, new EventData(message));
 #endif
         return DynValue.Nil;
     }
@@ -349,15 +414,7 @@ end", codeFriendlyName: null);
             AllowInGameEditing = false;
         }
 
-        networkComponent = item.GetComponent<ButtonTerminal>();
-        if (networkComponent is null) { return; }
-
-        signals = networkComponent.SerializableProperties[nameof(ButtonTerminal.Signals).ToIdentifier()];
-        signalsLength = networkComponent.Signals.Length;
-        syncEventDatas = [.. Enumerable.Range(0, signalsLength).Select(i => new ButtonTerminal.EventData(i))];
-        signalsChangePropertyEventData = new(signals, networkComponent);
-
-        foreach (Connection connection in item.Connections)
+        foreach (var connection in item.Connections)
         {
             if (outRegex.Match(connection.Name) is { Success: true } outMatch)
             {
@@ -368,71 +425,112 @@ end", codeFriendlyName: null);
                 inpConnectionMappingPin.Add(connection, int.Parse(inpMatch.Groups[1].Value));
             }
         }
+
+        if (script is null || onItemLoaded.Type != DataType.Function) { return; }
+
+        try
+        {
+            script.Call(onItemLoaded);
+        }
+        catch (ScriptRuntimeException e)
+        {
+            HandleException(nameof(onItemLoaded), e, terminate: true);
+        }
     }
 
     public override void OnMapLoaded()
     {
         base.OnMapLoaded();
 
-        if (script is null || loaded.Type != DataType.Function) { return; }
+        if (script is null || onMapLoaded.Type != DataType.Function) { return; }
 
         try
         {
-            script.Call(loaded);
+            script.Call(onMapLoaded);
         }
         catch (ScriptRuntimeException e)
         {
-            HandleException(nameof(loaded), e, terminate: true);
+            HandleException(nameof(onMapLoaded), e, terminate: true);
         }
+    }
+
+    public override XElement Save(XElement parentElement)
+    {
+        if (script is not null && onSave.Type == DataType.Function)
+        {
+            try
+            {
+                script.Call(onSave);
+            }
+            catch (ScriptRuntimeException e)
+            {
+                HandleException(nameof(onSave), e, terminate: true);
+            }
+        }
+
+        return base.Save(parentElement);
     }
 
     public override void Update(float deltaTime, Camera cam)
     {
-        if (script is null || upd.Type != DataType.Function) { return; }
+        if (script is null || update.Type != DataType.Function) { return; }
 
         try
         {
-            script.Call(upd, DynValue.NewNumber(deltaTime));
+            script.Call(update, DynValue.NewNumber(deltaTime));
         }
         catch (ScriptRuntimeException e)
         {
-            HandleException(nameof(upd), e, terminate: true);
+            HandleException(nameof(update), e, terminate: true);
         }
     }
 
     public override void ReceiveSignal(Signal signal, Connection connection)
     {
         if (script is null || inp.Type == DataType.Nil) { return; }
-        if (!inpConnectionMappingPin.TryGetValue(connection, out int pin)) { return; }
 
-        if (senders.Type == DataType.Table && signal.sender is Character signalSender)
+        if (inpConnectionMappingPin.TryGetValue(connection, out int pin))
         {
-            senders.Table.Set(pin, DynValue.FromObject(script, signalSender));
+            if (inpSenders.Type == DataType.Table && signal.sender is Character signalSender)
+            {
+                inpSenders.Table.Set(pin, DynValue.FromObject(script, signalSender));
+            }
+
+            var value = double.TryParse(
+                signal.value,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out double num
+            ) ? DynValue.NewNumber(num) : DynValue.NewString(signal.value);
+
+            switch (inp.Type)
+            {
+                case DataType.Table:
+                    inp.Table.Set(pin, value);
+                    break;
+                case DataType.Function:
+                    try
+                    {
+                        script.Call(inp, DynValue.NewNumber(pin), value);
+                    }
+                    catch (ScriptRuntimeException e)
+                    {
+                        HandleException(nameof(inp), e, terminate: true);
+                    }
+                    break;
+                default:
+                    break;
+            }
         }
+    }
 
-        DynValue value = double.TryParse(
-            signal.value,
-            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture,
-            out double num)
-                ? DynValue.NewNumber(num)
-                : DynValue.NewString(signal.value);
+    private readonly struct EventData : ItemComponent.IEventData
+    {
+        public readonly string Message;
 
-        switch (inp.Type)
+        public EventData(string message)
         {
-            case DataType.Table:
-                inp.Table.Set(pin, value);
-                break;
-            case DataType.Function:
-                try
-                {
-                    script.Call(inp, DynValue.NewNumber(pin), value);
-                }
-                catch (ScriptRuntimeException e)
-                {
-                    HandleException(nameof(inp), e, terminate: true);
-                }
-                break;
+            Message = message;
         }
     }
 }
