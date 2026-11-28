@@ -1,16 +1,16 @@
-using Barotrauma;
+namespace Barotrauma.DSSIFactionCraft.Items.Components;
 
-namespace DSSIFactionCraft.Items.Components
+internal interface IDfcParticipatory
 {
-    internal interface IDfcParticipatory
-    {
-        [InGameEditable(MinValueInt = -1), Serialize(-1, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public int ParticipantTickets { get; set; }
+    [InGameEditable(MinValueInt = -1)]
+    [Serialize(-1, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    int ParticipantTickets { get; set; }
 
-        [InGameEditable(MinValueInt = -1), Serialize(-1, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public int ParticipantNumberLimit { get; set; }
+    [InGameEditable(MinValueInt = -1)]
+    [Serialize(-1, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    int ParticipantNumberLimit { get; set; }
 
-        [InGameEditable(MinValueInt = 0), Serialize(0, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public int ParticipantWeight { get; set; }
-    }
+    [InGameEditable(MinValueInt = 0)]
+    [Serialize(0, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    int ParticipantWeight { get; set; }
 }

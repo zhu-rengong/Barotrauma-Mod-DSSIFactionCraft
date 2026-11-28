@@ -1,10 +1,8 @@
-using Barotrauma;
+namespace Barotrauma.DSSIFactionCraft.Items.Components;
 
-namespace DSSIFactionCraft.Items.Components
+internal interface IDfcTaggable
 {
-    internal interface IDfcTaggable
-    {
-        [InGameEditable(), Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public string CharacterTags { get; set; }
-    }
+    [InGameEditable]
+    [Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    string CharacterTags { get; set; }
 }

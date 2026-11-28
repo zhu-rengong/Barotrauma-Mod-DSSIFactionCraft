@@ -1,27 +1,23 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using Barotrauma;
-using Barotrauma.Extensions;
-using Barotrauma.Items.Components;
-using MoonSharp.Interpreter;
-using static DSSIFactionCraft.Items.Components.DfcItemCleaner;
+namespace Barotrauma.DSSIFactionCraft;
 
-namespace DSSIFactionCraft
+internal static class ItemUtils
 {
-    internal class ItemUtils
-    {
-        public static string[][] ParseMatcherPattern(string pattern)
-            => !pattern.IsNullOrEmpty() ? pattern.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(group => group.Split('|', StringSplitOptions.RemoveEmptyEntries))
-                .ToArray() : Array.Empty<string[]>();
+    public static string[][] ParseMatcherPattern(string pattern)
+        => !pattern.IsNullOrEmpty()
+            ? [.. pattern.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(static group => group.Split('|', StringSplitOptions.RemoveEmptyEntries))]
+            : [];
 
-        public static bool Matches(Item item, string[][] includes, string[][] excludes)
+    public static bool Matches(Item item, string[][] includes, string[][] excludes)
+    {
+        bool MatchesByItem(string tag)
         {
-            bool MatchesByItem(string tag) => item.HasTag(tag) || item.Prefab.Identifier == tag;
-            if (excludes != null && excludes.Length > 0 && excludes.Any(group => group.All(MatchesByItem))) { return false; }
-            if (includes == null || includes.Length == 0 || includes.Any(group => group.All(MatchesByItem))) { return true; }
-            return false;
+            Identifier identifier = tag.ToIdentifier();
+            return item.HasTag(identifier) || item.Prefab.Identifier == identifier;
         }
+
+        if (excludes is { Length: > 0 } && excludes.Any(group => group.All(MatchesByItem))) { return false; }
+        if (includes is not { Length: > 0 }) { return true; }
+        return includes.Any(group => group.All(MatchesByItem));
     }
 }

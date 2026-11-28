@@ -1,31 +1,21 @@
-using System.Diagnostics;
-using Barotrauma;
-using Barotrauma.Items.Components;
-using Microsoft.Xna.Framework;
+namespace Barotrauma.DSSIFactionCraft.Items.Components;
 
-namespace DSSIFactionCraft.Items.Components
+internal class DfcActionEndGame(Item item, ContentXElement element) : ItemComponent(item, element)
 {
-    internal class DfcActionEndGame : ItemComponent
+    public override void ReceiveSignal(Signal signal, Connection connection)
     {
-        public DfcActionEndGame(Item item, ContentXElement element) : base(item, element) { }
+        if (GameMain.NetworkMember?.IsClient ?? false) { return; }
+        if (connection.Name != "signal_in") { return; }
 
-        public override void ReceiveSignal(Signal signal, Connection connection)
+        LuaCsSetup.Instance.Timer.Wait(EndGame, 0);
+
+        static void EndGame(params object[] args)
         {
-            if (GameMain.NetworkMember?.IsClient ?? false) { return; }
-            switch (connection.Name)
-            {
-                case "signal_in":
-                    LuaCsSetup.Instance.Timer.Wait(EndGame, 0);
-                    static void EndGame(params object[] args) =>
 #if SERVER
-                    GameMain.Server.EndGame();
+            GameMain.Server.EndGame();
 #else
-                    GameMain.GameSession?.EndRound("");
+            GameMain.GameSession?.EndRound("");
 #endif
-                    break;
-                default:
-                    break;
-            }
         }
     }
 }

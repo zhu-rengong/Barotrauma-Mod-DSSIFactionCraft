@@ -1,20 +1,17 @@
-using System.Collections.Generic;
-using Microsoft.Xna.Framework;
-using System.Linq;
-using Barotrauma;
 using MoonSharp.Interpreter;
-using System;
-using Barotrauma.Extensions;
 
-namespace DSSIFactionCraft
+namespace Barotrauma.DSSIFactionCraft;
+
+internal static class LuaUtils
 {
-    internal static class LuaUtils
+    public static DynValue SplitToTable(string value, char separator, StringSplitOptions options = StringSplitOptions.None)
     {
-        public static DynValue SplitToTable(string value, char separator, StringSplitOptions options = StringSplitOptions.None)
+        DynValue dynValue = DynValue.NewTable(LuaCsSetup.Instance.Lua);
+        foreach (string part in value.Split(separator, options))
         {
-            var dynValue = DynValue.NewTable(LuaCsSetup.Instance.Lua);
-            value.Split(separator, options).ForEach(tag => { dynValue.Table.Append(DynValue.NewString(tag)); });
-            return dynValue;
+            dynValue.Table.Append(DynValue.NewString(part));
         }
+
+        return dynValue;
     }
 }

@@ -1,51 +1,36 @@
-using System;
-using System.Collections.Generic;
-using System.Data;
-using System.Diagnostics;
-using Barotrauma;
-using Barotrauma.Items.Components;
 using Barotrauma.LuaCs.Events;
-using Microsoft.Xna.Framework;
 
-namespace DSSIFactionCraft.Items.Components;
-
+namespace Barotrauma.DSSIFactionCraft.Items.Components;
 
 [Obsolete]
-internal class DfcDataGetter : ItemComponent
+internal class DfcDataGetter(Item item, ContentXElement element) : ItemComponent(item, element)
 {
-    public class EventRoundStarted : IEventRoundStarted
+    private sealed class EventRoundStarted : IEventRoundStarted
     {
-        public void OnRoundStart()
-        {
-            datas = new();
-        }
+        public void OnRoundStart() => datas = [];
     }
 
-    protected static bool IsMultiplayerClient => GameMain.NetworkMember?.IsClient ?? false;
+    private static bool IsMultiplayerClient => GameMain.NetworkMember?.IsClient ?? false;
 
-    private static Dictionary<string, string> datas;
+    private static Dictionary<string, string> datas = [];
+
     public static Dictionary<string, string> Datas => datas;
 
     static DfcDataGetter()
     {
         if (IsMultiplayerClient) { return; }
-
-        Plugin.EventService.Subscribe<IEventRoundStarted>(new EventRoundStarted());
+        Plugin.Subscribe<IEventRoundStarted>(new EventRoundStarted());
     }
 
-    [InGameEditable, Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-    public string DataIndex { get; set; }
+    [InGameEditable]
+    [Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public string DataIndex { get; set; } = "";
 
-    [InGameEditable, Serialize("0", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-    public string DefaultData { get; set; }
+    [InGameEditable]
+    [Serialize("0", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public string DefaultData { get; set; } = "";
 
-    public DfcDataGetter(Item item, ContentXElement element) : base(item, element) { }
-
-    private string Get(string index)
-    {
-        if (!datas.TryGetValue(index, out string value)) { value = DefaultData; }
-        return value;
-    }
+    private string Get(string index) => datas.TryGetValue(index, out string? value) && value is not null ? value : DefaultData;
 
     public override void ReceiveSignal(Signal signal, Connection connection)
     {
@@ -59,8 +44,6 @@ internal class DfcDataGetter : ItemComponent
                 break;
             case "set_index":
                 DataIndex = signal.value;
-                break;
-            default:
                 break;
         }
     }

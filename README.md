@@ -1,5 +1,12 @@
 # Changelog
 ## DFC
+### 3.2.0
+- 适配游戏 1.15.33.2：C# 部分改为**原生插件**（`PluginInfo.xml` + `IBarotraumaPlugin`）加载，Lua 仍由 LuaCsForBarotrauma 执行，`ModConfig.xml` 不再声明程序集。
+- 物品组件改为在插件初始化时向宿主注册，地图开发工具与潜艇中的 DFC 组件重新可被识别与解析。
+- 内置地图组件**新增派系**、**新增职业**、**新增装备**、**新增出生点集**的标识属性改名为 *FactionIdentifier*、*JobIdentifier*、*GearIdentifier*、*SpawnPointSetIdentifier*；旧潜艇与存档中写在 `identifier` 上的值会自动迁移到新属性。
+- 物品染色改用宿主入槽事件，不再依赖 *item.equip* 钩子；地图开发工具物品的属性修改权限改由插件处理。
+- 依赖声明新增 **LuaUtilityBelt**、**Moses** 与 **LuaCsForBarotrauma**。
+- 调试命令、派系/职业/装备分配、重生覆盖、WIFI 初始化与本地化等逻辑保持原有行为。
 ### 3.1.9
 - 内置地图组件**新增职业**添加属性*GiveJobItems*、*GiveIdCardTags*，用于决定是否为角色生成原版职业装备以及给予id卡标签，默认值为**true**（向前兼容）。
 - 修复了单人模式下 *!spawncharacter* 命令无法将生成的角色添加到船员列表的问题。

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <infotexts language="English" nowhitespace="false" translatedname="English">
   <entityname.dfc_initializer>Initializer</entityname.dfc_initializer>
   <entitydescription.dfc_initializer>If the map is not initialized by using any external lua scripts, the initializer will be used to initialize the map.</entitydescription.dfc_initializer>
@@ -84,7 +84,6 @@
   <sp.dfccharacterresponder.charactertags.description>Character Tags</sp.dfccharacterresponder.charactertags.description>
   <sp.dfccharactercleaner.despawnratherthanremovedirectly.description>Use despawn (which drops a duffel bag) instead of directly removing the character.</sp.dfccharactercleaner.despawnratherthanremovedirectly.description>
   <sp.dfccharacterresponder.group.description>Character responders with the same value will be grouped into a group. If a character has been responded to by a character responder in the same group, it cannot respond again. If the group is empty, there is no limit.</sp.dfccharacterresponder.group.description>
-  <sp.dfccharacterresponder.identifier.description>Identifier</sp.dfccharacterresponder.identifier.description>
   <sp.dfccharactercleaner.tolerancethreshold.description>Remove a character when the number of times of the character is recorded reaches its threshold.</sp.dfccharactercleaner.tolerancethreshold.description>
   <sp.dfccharactercleaner.charactertargettype.description>Character Target Type</sp.dfccharactercleaner.charactertargettype.description>
   <sp.dfccharactercleaner.characterspeciesnames.description>Character Species Name</sp.dfccharactercleaner.characterspeciesnames.description>
@@ -110,7 +109,6 @@
   <sp.dfcitembuilder.sendergroup.description>Sender Group</sp.dfcitembuilder.sendergroup.description>
   <sp.dfcitembuilder.sendertags.description>Sender Tags</sp.dfcitembuilder.sendertags.description>
   <sp.dfcitembuilder.group.description>Item Builders with the same value will be grouped into a group. If a character has been responded to by a item builder in the same group, it cannot respond again. If the group is empty, there is no limit.</sp.dfcitembuilder.group.description>
-  <sp.dfcitembuilder.identifier.description>Identifier</sp.dfcitembuilder.identifier.description>
   <sp.dfcitembatch.itembatchunit.description>It's required to return a lua table that describes a process of batching items.</sp.dfcitembatch.itembatchunit.description>
   <sp.dfcitembatch.canbatch.description>Can batch?</sp.dfcitembatch.canbatch.description>
   <sp.dfcitembatch.amount.description>The remaing times of batching</sp.dfcitembatch.amount.description>
@@ -121,7 +119,6 @@
   <sp.dfcitembatch.sendergroup.description>Sender Group</sp.dfcitembatch.sendergroup.description>
   <sp.dfcitembatch.sendertags.description>Sender Tags</sp.dfcitembatch.sendertags.description>
   <sp.dfcitembatch.group.description>Item Batchs with the same value will be grouped into a group. If a character has been responded to by a item batch in the same group, it cannot respond again. If the group is empty, there is no limit.</sp.dfcitembatch.group.description>
-  <sp.dfcitembatch.identifier.description>Identifier</sp.dfcitembatch.identifier.description>
   <sp.dfcevententerleaveregion.charactertargettype.description>Character Target Type</sp.dfcevententerleaveregion.charactertargettype.description>
   <sp.dfcevententerleaveregion.characterspeciesnames.description>Character Species Name</sp.dfcevententerleaveregion.characterspeciesnames.description>
   <sp.dfcevententerleaveregion.charactergroup.description>Character Group</sp.dfcevententerleaveregion.charactergroup.description>

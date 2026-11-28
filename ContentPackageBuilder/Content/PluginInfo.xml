@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<PluginInfos notsyncedinmultiplayer="false">
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Windows/DSSIFactionCraftClient.dll" platforms="Windows" targets="Client" />
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Windows/DSSIFactionCraftServer.dll" platforms="Windows" targets="Server" />
+
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Linux/DSSIFactionCraftClient.dll" platforms="Linux" targets="Client" />
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Linux/DSSIFactionCraftServer.dll" platforms="Linux" targets="Server" />
+
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Mac/DSSIFactionCraftClient.dll" platforms="Mac" targets="Client" />
+  <MainAssemblyInfo assemblypath="%ModDir%/bin/Mac/DSSIFactionCraftServer.dll" platforms="Mac" targets="Server" />
+</PluginInfos>

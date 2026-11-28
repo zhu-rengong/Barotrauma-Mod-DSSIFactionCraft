@@ -1,66 +1,44 @@
-﻿using Barotrauma.LuaCs.Compatibility;
-using Barotrauma.LuaCs.Events;
-using DSSIFactionCraft.Items.Components;
-using HarmonyLib;
-using MonoMod.Core.Utils;
-using MoonSharp.Interpreter;
+﻿namespace Barotrauma.DSSIFactionCraft;
 
-namespace DSSIFactionCraft;
-
-public partial class Plugin : IAssemblyPlugin
+public sealed partial class Plugin : IBarotraumaPlugin
 {
-    // These are automatically assigned by the plugin service after the Constructor is called
-#pragma warning disable CS8618
-    public IConfigService ConfigService { get; set; }
-    public IPluginManagementService PluginManagementService { get; set; }
-    public ILoggerService _loggerService { get; set; }
-    public IConsoleCommandsService ConsoleCommandsService { get; set; }
-    //public IEventService _eventService { get; set; }
-#pragma warning restore CS8618
-    public static ILoggerService LoggerService = null!;
-    public static IEventService EventService = null!;
+    private static readonly List<Action<IEventService>> unsubscribers = [];
+    private static IEventService? eventService;
 
-    public ContentPackage _package = null!;
+    internal static IEventService EventService => eventService ??= LuaCsSetup.Instance.EventService;
 
-    public Harmony? harmony;
+    internal static ILoggerService LoggerService => LuaCsSetup.Instance.Logger;
 
-    [MethodImpl(MethodImplOptions.NoOptimization)]
-    public void Initialize()
+    internal static void Subscribe<T>(T subscriber) where T : class, IEvent<T>
     {
-        // When your plugin is loading, use this instead of the constructor for code relying on
-        // the services above.
-        LoggerService = _loggerService;
-        EventService = LuaCsSetup.Instance.EventService;
-
-        if (!PluginManagementService.TryGetPackageForPlugin<Plugin>(out _package))
-        {
-            _loggerService.LogError("Failed to find package!");
-            return;
-        }
-
-        harmony = new("dfc");
-        harmony.PatchAll();
+        EventService.Subscribe(subscriber);
+        unsubscribers.Add(service => service.Unsubscribe(subscriber));
     }
 
-    [MethodImpl(MethodImplOptions.NoOptimization)]
-    public void OnLoadCompleted()
+    public void Init()
     {
-        // After all plugins have loaded
-        // Put code that interacts with other plugins here.
+        InitProjectSpecific();
+        PluginServiceProvider.GetService<IItemComponentRegistrar>().RegisterAllItemComponents();
+        PluginServiceProvider.GetService<IHarmonyProvider>().PatchAll();
     }
 
-    [MethodImpl(MethodImplOptions.NoOptimization)]
-    public void PreInitPatching()
+    partial void InitProjectSpecific();
+
+    public void OnContentLoaded()
     {
-        // Called right after the constructor
     }
 
-    [MethodImpl(MethodImplOptions.NoOptimization)]
     public void Dispose()
     {
-        // Cleanup your plugin!
+        if (eventService is { IsDisposed: false } service)
+        {
+            foreach (Action<IEventService> unsubscribe in unsubscribers)
+            {
+                unsubscribe(service);
+            }
+        }
 
-        harmony?.UnpatchSelf();
-        harmony = null;
+        unsubscribers.Clear();
+        eventService = null;
     }
 }

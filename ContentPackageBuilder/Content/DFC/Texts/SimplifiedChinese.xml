@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <infotexts language="Simplified Chinese" nowhitespace="true" translatedname="中文(简体)">
   <entityname.dfc_initializer>初始化器</entityname.dfc_initializer>
   <entitydescription.dfc_initializer>如果没有使用外部Lua脚本初始化地图，那么将利用该初始化器执行初始化操作。</entitydescription.dfc_initializer>
@@ -83,7 +83,6 @@
   <sp.dfccharacterresponder.charactergroup.description>角色组别</sp.dfccharacterresponder.charactergroup.description>
   <sp.dfccharacterresponder.charactertags.description>角色标记</sp.dfccharacterresponder.charactertags.description>
   <sp.dfccharacterresponder.group.description>该值相同的角色响应器会被分到同一组，如果角色被该组内的某个角色响应器应用过某个脚本函数，则无法再次响应，如果该属性值为空，则无限制。</sp.dfccharacterresponder.group.description>
-  <sp.dfccharacterresponder.identifier.description>标识符</sp.dfccharacterresponder.identifier.description>
   <sp.dfccharactercleaner.tolerancethreshold.description>角色记录次数达到该阈值时将被清除。</sp.dfccharactercleaner.tolerancethreshold.description>
   <sp.dfccharactercleaner.charactertargettype.description>角色类型</sp.dfccharactercleaner.charactertargettype.description>
   <sp.dfccharactercleaner.characterspeciesnames.description>角色种名</sp.dfccharactercleaner.characterspeciesnames.description>
@@ -110,7 +109,6 @@
   <sp.dfcitembuilder.sendergroup.description>发送者组别</sp.dfcitembuilder.sendergroup.description>
   <sp.dfcitembuilder.sendertags.description>发送者标记</sp.dfcitembuilder.sendertags.description>
   <sp.dfcitembuilder.group.description>该值相同的物品生成器会被分到同一组，如果角色触发过该组内的某个物品生成器，则无法生成，如果该属性值为空，则无限制。</sp.dfcitembuilder.group.description>
-  <sp.dfcitembuilder.identifier.description>标识符</sp.dfcitembuilder.identifier.description>
   <sp.dfcitembatch.itembatchunit.description>要求返回一个Lua脚本Table类型的值，用于描述物品批处理过程。</sp.dfcitembatch.itembatchunit.description>
   <sp.dfcitembatch.canbatch.description>是否可以批处理物品？</sp.dfcitembatch.canbatch.description>
   <sp.dfcitembatch.amount.description>物品批处理的剩余次数。</sp.dfcitembatch.amount.description>
@@ -121,7 +119,6 @@
   <sp.dfcitembatch.sendergroup.description>发送者组别</sp.dfcitembatch.sendergroup.description>
   <sp.dfcitembatch.sendertags.description>发送者标记</sp.dfcitembatch.sendertags.description>
   <sp.dfcitembatch.group.description>该值相同的物品批处理器会被分到同一组，如果角色触发过该组内的某个物品批处理器，则无法生成，如果该属性值为空，则无限制。</sp.dfcitembatch.group.description>
-  <sp.dfcitembatch.identifier.description>标识符</sp.dfcitembatch.identifier.description>
   <sp.dfcevententerleaveregion.charactertargettype.description>角色类型</sp.dfcevententerleaveregion.charactertargettype.description>
   <sp.dfcevententerleaveregion.characterspeciesnames.description>角色种名</sp.dfcevententerleaveregion.characterspeciesnames.description>
   <sp.dfcevententerleaveregion.charactergroup.description>角色组别</sp.dfcevententerleaveregion.charactergroup.description>

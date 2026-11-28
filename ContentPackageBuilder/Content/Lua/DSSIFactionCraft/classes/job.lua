@@ -47,7 +47,7 @@ function m:__init(identifier, name, onAssigned, liveConsumption, jobName, specie
         self.jobPrefab = JobPrefab.Prefabs[jobName]
     end
     if speciesName then
-        self.characterPrefab = CharacterPrefab.FindBySpeciesName(speciesName)
+        self.characterPrefab = CharacterPrefab.FindBySpeciesName(Identifier(speciesName))
     end
 
     -- backward compatibility for hint
@@ -56,7 +56,7 @@ function m:__init(identifier, name, onAssigned, liveConsumption, jobName, specie
             self.jobPrefab = JobPrefab.Prefabs[name]
         end
         if not self.characterPrefab then
-            self.characterPrefab = CharacterPrefab.FindBySpeciesName(name)
+            self.characterPrefab = CharacterPrefab.FindBySpeciesName(Identifier(name))
         end
     end
 

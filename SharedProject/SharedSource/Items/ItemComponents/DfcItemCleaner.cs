@@ -1,203 +1,187 @@
-﻿using Barotrauma;
-using Barotrauma.Extensions;
-using Barotrauma.Items.Components;
 using Barotrauma.LuaCs.Events;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 
-namespace DSSIFactionCraft.Items.Components
+namespace Barotrauma.DSSIFactionCraft.Items.Components;
+
+internal class DfcItemCleaner : ItemComponent
 {
-    internal class DfcItemCleaner : ItemComponent
+    private sealed class EventRoundStarted : IEventRoundStarted
     {
-        public class EventRoundStarted : IEventRoundStarted
+        public void OnRoundStart()
         {
-            public void OnRoundStart()
+            initialItemSet.Clear();
+            foreach (Item item in Item.ItemList)
             {
-                initialItemSet.Clear();
-                Item.ItemList.ForEach(item =>
-                {
-                    initialItemSet.Add(item);
-                });
+                initialItemSet.Add(item);
             }
         }
+    }
 
-        public abstract class CleanOption
-        {
-            public string[][] includes = Array.Empty<string[]>();
-            public string[][] excludes = Array.Empty<string[]>();
+    private abstract class CleanOption
+    {
+        public string[][] includes = [];
+        public string[][] excludes = [];
 
-            public CleanOption() { }
+        protected abstract bool MatchesSpecific(Item item);
 
-            protected abstract bool MatchesSpecific(Item item);
+        public bool Matches(Item item) => MatchesSpecific(item) && ItemUtils.Matches(item, includes, excludes);
+    }
 
-            public bool Matches(Item item)
-            {
-                if (!MatchesSpecific(item)) { return false; }
-                return ItemUtils.Matches(item, includes, excludes);
-            }
-        }
+    private sealed class WeakCleanOption : CleanOption
+    {
+        protected override bool MatchesSpecific(Item item) => item.PhysicsBodyActive && item.ParentInventory is null;
+    }
 
-        public class WeakCleanOption : CleanOption
-        {
-            public WeakCleanOption() : base() { }
-            protected override bool MatchesSpecific(Item item)
-                => item.PhysicsBodyActive && item.ParentInventory is null;
-        }
+    private sealed class StrongCleanOption : CleanOption
+    {
+        protected override bool MatchesSpecific(Item item) => true;
+    }
 
-        public class StrongCleanOption : CleanOption
-        {
-            public StrongCleanOption() : base() { }
-            protected override bool MatchesSpecific(Item item) { return true; }
-        }
+    private static bool IsMultiplayerClient => GameMain.NetworkMember?.IsClient ?? false;
 
-        protected static bool IsMultiplayerClient => GameMain.NetworkMember?.IsClient ?? false;
+    private readonly WeakCleanOption weakCleanOption = new();
+    private readonly StrongCleanOption strongCleanOption = new();
 
-        private WeakCleanOption weakCleanOption;
-        private StrongCleanOption strongCleanOption;
+    private string weakCleanPatternIncludes = "";
 
-        private string weakCleanPatternIncludes;
-        [InGameEditable, Serialize("clothing,medical,weapon,explosive,diving,tool,mobilecontainer,harpoonammo,stungunammo,pistolammoitem,shotgunammo,rifleammo,assaultrifleammo,smgammo,hmgammo,grenade,reactorfuel,provocative,loadable,oxygensource,weldingfuel,skillbook,mobileradio",
+    [InGameEditable]
+    [Serialize("clothing,medical,weapon,explosive,diving,tool,mobilecontainer,harpoonammo,stungunammo,pistolammoitem,shotgunammo,rifleammo,assaultrifleammo,smgammo,hmgammo,grenade,reactorfuel,provocative,loadable,oxygensource,weldingfuel,skillbook,mobileradio",
         IsPropertySaveable.Yes, translationTextTag: "sp.")]
-        public string WeakCleanPatternIncludes
+    public string WeakCleanPatternIncludes
+    {
+        get => weakCleanPatternIncludes;
+        set => weakCleanPatternIncludes = value;
+    }
+
+    private string weakCleanPatternExcludes = "";
+
+    [InGameEditable]
+    [Serialize("disableclean", IsPropertySaveable.Yes, translationTextTag: "sp.")]
+    public string WeakCleanPatternExcludes
+    {
+        get => weakCleanPatternExcludes;
+        set => weakCleanPatternExcludes = value;
+    }
+
+    private string strongCleanPatternIncludes = "";
+
+    [InGameEditable]
+    [Serialize("duffelbag,crate", IsPropertySaveable.Yes, translationTextTag: "sp.")]
+    public string StrongCleanPatternIncludes
+    {
+        get => strongCleanPatternIncludes;
+        set => strongCleanPatternIncludes = value;
+    }
+
+    private string strongCleanPatternExcludes = "";
+
+    [InGameEditable]
+    [Serialize("disableclean", IsPropertySaveable.Yes, translationTextTag: "sp.")]
+    public string StrongCleanPatternExcludes
+    {
+        get => strongCleanPatternExcludes;
+        set => strongCleanPatternExcludes = value;
+    }
+
+    [InGameEditable(MinValueInt = 1, MaxValueInt = 100)]
+    [Serialize(1, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public int ToleranceThreshold { get; set; }
+
+    [InGameEditable]
+    [Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public bool OnlyIndoor { get; set; }
+
+    [InGameEditable]
+    [Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public bool IgnoreAttached { get; set; }
+
+    [InGameEditable]
+    [Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public bool IgnoreStaticBody { get; set; }
+
+    [InGameEditable]
+    [Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public bool IgnoreInitial { get; set; }
+
+    private static readonly HashSet<Item> initialItemSet = [];
+
+    private readonly Dictionary<Item, int> tolerance = [];
+
+    private IList<Item>? includes;
+    private IList<Item>? excludes;
+
+    static DfcItemCleaner()
+    {
+        if (IsMultiplayerClient) { return; }
+        Plugin.Subscribe<IEventRoundStarted>(new EventRoundStarted());
+    }
+
+    public DfcItemCleaner(Item item, ContentXElement element) : base(item, element) => IsActive = false;
+
+    public override void OnItemLoaded()
+    {
+        base.OnItemLoaded();
+        if (IsMultiplayerClient) { return; }
+        ParseCleanOptions();
+    }
+
+    private void ParseCleanOptions()
+    {
+        weakCleanOption.includes = ItemUtils.ParseMatcherPattern(weakCleanPatternIncludes);
+        weakCleanOption.excludes = ItemUtils.ParseMatcherPattern(weakCleanPatternExcludes);
+        strongCleanOption.includes = ItemUtils.ParseMatcherPattern(strongCleanPatternIncludes);
+        strongCleanOption.excludes = ItemUtils.ParseMatcherPattern(strongCleanPatternExcludes);
+    }
+
+    public override void Update(float deltaTime, Camera cam)
+    {
+        includes ??= RegionUtils.GetFromLinkedTo(item, "dfc_regionincluded");
+        excludes ??= RegionUtils.GetFromLinkedTo(item, "dfc_regionexcluded");
+
+        List<Item> itemsToRemove = [];
+        foreach (Item candidate in Item.ItemList)
         {
-            get => weakCleanPatternIncludes;
-            set => weakCleanPatternIncludes = value;
+            if (OnlyIndoor && candidate.CurrentHull == null) { continue; }
+            if (IgnoreStaticBody && (candidate.body?.BodyType ?? FarseerPhysics.BodyType.Static) == FarseerPhysics.BodyType.Static) { continue; }
+            if (IgnoreAttached && candidate.GetComponent<Holdable>() is { Attached: true }) { continue; }
+            if (IgnoreInitial && initialItemSet.Contains(candidate)) { continue; }
+            if (candidate.GetComponent<Projectile>() is { } projectile && (projectile.IsActive || projectile.User != null)) { continue; }
+            if (!weakCleanOption.Matches(candidate) && !strongCleanOption.Matches(candidate)) { continue; }
+            if (!RegionUtils.Contains(candidate.WorldPosition, includes, excludes)) { continue; }
+            if (Character.CharacterList.Any(character =>
+                character.SelectedItem == candidate
+                    || character.SelectedSecondaryItem == candidate
+                    || character.HasItem(candidate))) { continue; }
+            itemsToRemove.Add(candidate);
         }
 
-        private string weakCleanPatternExcludes;
-        [InGameEditable, Serialize("disableclean", IsPropertySaveable.Yes, translationTextTag: "sp.")]
-        public string WeakCleanPatternExcludes
+        foreach ((Item key, _) in tolerance.ToArray())
         {
-            get => weakCleanPatternExcludes;
-            set => weakCleanPatternExcludes = value;
+            if (key.Removed) { tolerance.Remove(key); }
         }
 
-        private string strongCleanPatternIncludes;
-        [InGameEditable, Serialize("duffelbag,crate", IsPropertySaveable.Yes, translationTextTag: "sp.")]
-        public string StrongCleanPatternIncludes
+        foreach (Item candidate in itemsToRemove)
         {
-            get => strongCleanPatternIncludes;
-            set => strongCleanPatternIncludes = value;
-        }
-
-        private string strongCleanPatternExcludes;
-        [InGameEditable, Serialize("disableclean", IsPropertySaveable.Yes, translationTextTag: "sp.")]
-        public string StrongCleanPatternExcludes
-        {
-            get => strongCleanPatternExcludes;
-            set => strongCleanPatternExcludes = value;
-        }
-
-        public void ParseCleanOptions()
-        {
-            weakCleanOption.includes = ItemUtils.ParseMatcherPattern(weakCleanPatternIncludes);
-            weakCleanOption.excludes = ItemUtils.ParseMatcherPattern(weakCleanPatternExcludes);
-            strongCleanOption.includes = ItemUtils.ParseMatcherPattern(strongCleanPatternIncludes);
-            strongCleanOption.excludes = ItemUtils.ParseMatcherPattern(strongCleanPatternExcludes);
-        }
-
-        [InGameEditable(MinValueInt = 1, MaxValueInt = 100), Serialize(1, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public int ToleranceThreshold { get; set; }
-
-        [InGameEditable, Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public bool OnlyIndoor { get; set; }
-
-        [InGameEditable, Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public bool IgnoreAttached { get; set; }
-
-        [InGameEditable, Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public bool IgnoreStaticBody { get; set; }
-
-        [InGameEditable, Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public bool IgnoreInitial { get; set; }
-
-        private static HashSet<Item> initialItemSet = new();
-
-        private Dictionary<Item, int> Tolerance;
-
-        private IList<Item> includes;
-        private IList<Item> excludes;
-
-        public DfcItemCleaner(Item item, ContentXElement element) : base(item, element)
-        {
-            IsActive = false;
-            if (IsMultiplayerClient) { return; }
-            Tolerance = new();
-            weakCleanOption = new();
-            strongCleanOption = new();
-        }
-
-        public override void OnItemLoaded()
-        {
-            base.OnItemLoaded();
-            if (IsMultiplayerClient) { return; }
-            ParseCleanOptions();
-        }
-
-        static DfcItemCleaner()
-        {
-            if (IsMultiplayerClient) { return; }
-            Plugin.EventService.Subscribe<IEventRoundStarted>(new EventRoundStarted());
-        }
-
-        public override void Update(float deltaTime, Camera cam)
-        {
-            includes ??= RegionUtils.GetFromLinkedTo(item, "dfc_regionincluded");
-            excludes ??= RegionUtils.GetFromLinkedTo(item, "dfc_regionexcluded");
-            List<Item> itemsToRemove = new();
-            foreach (var item in Item.ItemList)
+            tolerance.TryGetValue(candidate, out int count);
+            if (++count < ToleranceThreshold)
             {
-                if (OnlyIndoor && item.CurrentHull == null) { continue; }
-                if (IgnoreStaticBody && (item.body?.BodyType ?? FarseerPhysics.BodyType.Static) == FarseerPhysics.BodyType.Static) { continue; }
-                if (IgnoreAttached && item.GetComponent<Holdable>() is Holdable holdable && holdable.Attached) { continue; }
-                if (IgnoreInitial && initialItemSet.Contains(item)) { continue; }
-                if (item.GetComponent<Projectile>() is Projectile projectile && (projectile.IsActive || projectile.User != null)) { continue; }
-                if (!weakCleanOption.Matches(item) && !strongCleanOption.Matches(item)) { continue; }
-                if (!RegionUtils.Contains(item.WorldPosition, includes, excludes)) { continue; }
-                if (Character.CharacterList.Any(character =>
-                    character.SelectedItem == item
-                        || character.SelectedSecondaryItem == item
-                        || character.HasItem(item))) { continue; }
-                itemsToRemove.Add(item);
+                tolerance[candidate] = count;
+                continue;
             }
-            foreach (var pair in Tolerance.ToArray())
+
+            tolerance.Remove(candidate);
+            foreach (Item dropped in candidate.DroppedStack)
             {
-                if (pair.Key.Removed)
-                {
-                    Tolerance.Remove(pair.Key);
-                }
+                Entity.Spawner.AddItemToRemoveQueue(dropped);
             }
-            foreach (var item in itemsToRemove.ToArray())
-            {
-                if (!Tolerance.TryGetValue(item, out int tolerance)) { tolerance = 0; }
-                if (++tolerance >= ToleranceThreshold)
-                {
-                    Tolerance.Remove(item);
-                    item.DroppedStack.ForEachMod(Entity.Spawner.AddItemToRemoveQueue);
-                    Entity.Spawner.AddItemToRemoveQueue(item);
-                    continue;
-                }
-                else
-                {
-                    Tolerance[item] = tolerance;
-                }
-            }
-            IsActive = false;
+            Entity.Spawner.AddItemToRemoveQueue(candidate);
         }
 
-        public override void ReceiveSignal(Signal signal, Connection connection)
-        {
-            if (IsMultiplayerClient) { return; }
+        IsActive = false;
+    }
 
-            switch (connection.Name)
-            {
-                case "signal_in":
-                    IsActive = true;
-                    break;
-                default:
-                    break;
-            }
-        }
+    public override void ReceiveSignal(Signal signal, Connection connection)
+    {
+        if (IsMultiplayerClient) { return; }
+        if (connection.Name == "signal_in") { IsActive = true; }
     }
 }

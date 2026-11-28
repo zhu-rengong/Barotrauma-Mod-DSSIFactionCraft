@@ -1,59 +1,44 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Barotrauma;
-using Barotrauma.Networking;
-using DSSIFactionCraft.Networking;
+﻿using Barotrauma.DSSIFactionCraft.Items;
+using Barotrauma.DSSIFactionCraft.Networking;
 using HarmonyLib;
-using MoonSharp.Interpreter;
-using static Barotrauma.Networking.RespawnManager;
 
-namespace DSSIFactionCraft
+namespace Barotrauma.DSSIFactionCraft;
+
+public sealed partial class Plugin
 {
-    public partial class Plugin : IAssemblyPlugin
+    internal static DfcRespawnManager? DfcRespawnManager { get; private set; }
+
+    partial void InitProjectSpecific()
+        => Subscribe<IEventItemReadPropertyChange>(ItemReadPropertyChangeHandler.Instance);
+
+    [HarmonyPatch(declaringType: typeof(RespawnManager))]
+    [HarmonyPatch(methodType: MethodType.Constructor)]
+    [HarmonyPatch(argumentTypes: new[] { typeof(NetworkMember), typeof(SubmarineInfo) })]
+    private static class RespawnManagerConstructorPatch
     {
-        public static DfcRespawnManager DfcRespawnManager { get; private set; }
-
-        [HarmonyPatch(declaringType: typeof(RespawnManager))]
-        [HarmonyPatch(methodType: MethodType.Constructor)]
-        [HarmonyPatch(argumentTypes: new Type[] {
-            typeof(NetworkMember),
-            typeof(SubmarineInfo)
-        })]
-        class Patch_RespawnManager_Ctor
+        private static void Postfix()
         {
-            static void Postfix(RespawnManager __instance)
+            if (LuaAccessHelper.OverrideRespawnManager is DynValue { Type: DataType.Boolean, Boolean: true })
             {
-                if (LuaAccessHelper.OverrideRespawnManager is DynValue { Type: DataType.Boolean, Boolean: true })
-                {
-                    DfcRespawnManager = new();
-                }
+                DfcRespawnManager = new();
             }
         }
+    }
 
-        [HarmonyPatch(declaringType: typeof(RespawnManager))]
-        [HarmonyPatch(methodName: nameof(RespawnManager.Update))]
-        class Patch_RespawnManager_Update
+    [HarmonyPatch(typeof(RespawnManager), nameof(RespawnManager.Update))]
+    private static class RespawnManagerUpdatePatch
+    {
+        [HarmonyPrefix]
+        private static bool Prefix()
         {
-            [HarmonyPrefix]
-            static bool Override(RespawnManager __instance)
+            if (LuaAccessHelper.Loaded is not { Type: DataType.Table }) { return true; }
+
+            if (LuaAccessHelper.OverrideRespawnManager is DynValue { Type: DataType.Boolean, Boolean: true })
             {
-                if (LuaAccessHelper.Loaded is DynValue { Type: DataType.Table })
-                {
-                    if (LuaAccessHelper.OverrideRespawnManager is DynValue { Type: DataType.Boolean, Boolean: true })
-                    {
-                        DfcRespawnManager?.Update();
-
-                    }
-                    
-                    return false;
-                }
-
-                return true;
+                DfcRespawnManager?.Update();
             }
-        }
 
+            return false;
+        }
     }
 }

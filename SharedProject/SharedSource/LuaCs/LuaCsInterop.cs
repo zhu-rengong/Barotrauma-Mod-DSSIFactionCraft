@@ -1,29 +1,14 @@
-﻿
-using Barotrauma;
-using Barotrauma.Networking;
-using System;
-using Barotrauma.Items.Components;
-using HarmonyLib;
-using MoonSharp.Interpreter;
-using static Barotrauma.Networking.RespawnManager;
-using System.Linq;
+﻿using MoonSharp.Interpreter;
 
-namespace DSSIFactionCraft.Networking
+namespace Barotrauma.DSSIFactionCraft.Networking;
+
+internal static class LuaCsInterop
 {
-    public partial class LuaCsInterop
-    {
-        public static Closure? GetLocalizedText
-        {
-            get
-            {
-                if (LuaCsSetup.Instance.Lua.Globals.RawGet(["Lub", "Localization"]) is DynValue { Type: DataType.Table } l10n
-                    && l10n.Table.MetaTable is Table metaTable
-                    && metaTable.RawGet("__call") is DynValue { Type: DataType.Function } __call)
-                {
-                    return __call.Function;
-                }
-                return default;
-            }
-        }
-    }
+    public static Closure? GetLocalizedText
+        =>
+            LuaCsSetup.Instance.Lua.Globals.RawGet("Lub", "Localization") is DynValue { Type: DataType.Table } l10n
+            && l10n.Table.MetaTable is Table metaTable
+            && metaTable.RawGet("__call") is DynValue { Type: DataType.Function } call
+                ? call.Function
+                : null;
 }

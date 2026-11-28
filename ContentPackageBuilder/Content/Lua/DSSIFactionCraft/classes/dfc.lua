@@ -117,8 +117,8 @@ local function clearAndShuffleArray(shuffled, original)
 end
 
 function m:refreshCacheClientList()
-    clearAndShuffleArray(self._shuffledConnectedClients, Client.ClientList)
-    clearAndShuffleArray(self._shuffledFirstClients, DFC.GetClientListByAccountIds(self._firstClientAccountIds, Client.ClientList))
+    clearAndShuffleArray(self._shuffledConnectedClients, DFC.ClientUtils.GetConnectedClients())
+    clearAndShuffleArray(self._shuffledFirstClients, DFC.GetClientListByAccountIds(self._firstClientAccountIds, DFC.ClientUtils.GetConnectedClients()))
 end
 
 ---@param path string
@@ -510,7 +510,7 @@ function m:initialize()
 
                     if job.characterPrefab.HasCharacterInfo then
                         local variant = job.jobPrefab and math.random(0, job.jobPrefab.Variants - 1) or 0
-                        characterInfo = CharacterInfo(job.characterPrefab.Name, nil, nil, job.jobPrefab, variant, RandSync.Unsynced, nil)
+                        characterInfo = CharacterInfo(Identifier(job.characterPrefab.Name), nil, nil, job.jobPrefab, variant, RandSync.Unsynced, nil)
                         characterInfo.TeamID = teamType
                         spawnedCharacter = Character.Create(characterInfo, spawnPosition, ToolBox.RandomSeed(8))
                     else
@@ -673,7 +673,7 @@ function m:initialize()
             permissions = ClientPermissions.All
         })
 
-        moses.forEachi(Client.ClientList, function(client)
+        moses.forEachi(DFC.ClientUtils.GetConnectedClients(), function(client)
             table.insert(self._firstClientAccountIds, client.AccountId.StringRepresentation)
             self._originalSpectateOnly[client.AccountId.StringRepresentation] = client.SpectateOnly
             client.SpectateOnly = true
@@ -1043,7 +1043,7 @@ function m:update(deltaTime)
                             if spawnedCharacter == nil then
                                 if job.characterPrefab.HasCharacterInfo then
                                     local variant = job.jobPrefab and math.random(0, job.jobPrefab.Variants - 1) or 0
-                                    characterInfo = CharacterInfo(job.characterPrefab.Name, responder.Name, nil, job.jobPrefab, variant, RandSync.Unsynced, nil)
+                                    characterInfo = CharacterInfo(Identifier(job.characterPrefab.Name), responder.Name, nil, job.jobPrefab, variant, RandSync.Unsynced, nil)
                                     characterInfo.TeamID = joinedFaction.teamID
                                     spawnedCharacter = Character.Create(characterInfo, spawnPosition, ToolBox.RandomSeed(8))
                                 else

@@ -1,89 +1,60 @@
-using System;
-using Barotrauma;
-using Barotrauma.Items.Components;
 using MoonSharp.Interpreter;
 
-namespace DSSIFactionCraft.Items.Components
+namespace Barotrauma.DSSIFactionCraft.Items.Components;
+
+internal class DfcAddOrRemoveGear(Item item, ContentXElement element) : ItemComponent(item, element)
 {
-    internal class DfcAddOrRemoveGear : ItemComponent
+    private static bool IsMultiplayerClient => GameMain.NetworkMember?.IsClient ?? false;
+
+    private string[] jobs = [];
+
+    [InGameEditable]
+    [Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public string Jobs
     {
-        protected static bool IsMultiplayerClient => GameMain.NetworkMember?.IsClient ?? false;
+        get => string.Join(',', jobs);
+        set => jobs = value.Split(',', StringSplitOptions.RemoveEmptyEntries);
+    }
 
-        private string[] jobs = Array.Empty<string>();
-        [InGameEditable(), Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public string Jobs
+    private string[] gears = [];
+
+    [InGameEditable]
+    [Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public string Gears
+    {
+        get => string.Join(',', gears);
+        set => gears = value.Split(',', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private static Table Globals => LuaCsSetup.Instance.Lua.Globals;
+
+    public override void ReceiveSignal(Signal signal, Connection connection)
+    {
+        if (IsMultiplayerClient) { return; }
+        if (connection.Name != "signal_in") { return; }
+
+        try
         {
-            get
+            if (Globals.Get("DFC", "Loaded") is not { } dfc || dfc.IsNil()) { return; }
+
+            Table jobClass = Globals.Get("Class").Function.Call(DynValue.NewString("dfc.job")).Tuple[0].Table;
+            Closure addGear = jobClass.Get("addGear").Function;
+            Closure removeGear = jobClass.Get("removeGear").Function;
+            Closure gearAction = signal.value == "0" ? removeGear : addGear;
+
+            foreach (string jobIdentifier in jobs)
             {
-                return string.Join(',', jobs);
-            }
-            set
-            {
-                jobs = value.Split(',', StringSplitOptions.RemoveEmptyEntries);
+                if (dfc.Table.Get("jobs", jobIdentifier) is not { Type: DataType.Table } jobValue) { continue; }
+
+                foreach (string gear in gears)
+                {
+                    gearAction.Call(jobValue, gear);
+                }
             }
         }
-
-        private string[] gears = Array.Empty<string>();
-        [InGameEditable, Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public string Gears
+        catch (Exception ex)
         {
-            get
-            {
-                return string.Join(',', gears);
-            }
-            set
-            {
-                gears = value.Split(',', StringSplitOptions.RemoveEmptyEntries);
-            }
-        }
-
-        private static Table _G { get => LuaCsSetup.Instance.Lua.Globals; }
-
-        public DfcAddOrRemoveGear(Item item, ContentXElement element) : base(item, element) { }
-
-        public override void ReceiveSignal(Signal signal, Connection connection)
-        {
-            if (IsMultiplayerClient) { return; }
-
-            switch (connection.Name)
-            {
-                case "signal_in":
-                    try
-                    {
-                        var dfc = _G.Get(new object[] { "DFC", "Loaded" });
-                        if (dfc.IsNil()) { return; }
-                        var lClassJob = _G.Get("Class").Function.Call(DynValue.NewString("dfc.job")).Tuple[0].Table;
-                        var addGear = lClassJob.Get("addGear").Function;
-                        var removeGear = lClassJob.Get("removeGear").Function;
-                        for (int i = 0; i < jobs.Length; i++)
-                        {
-                            if (dfc.Table.Get(new object[] { "jobs", jobs[i] }) is DynValue { } iDynValue
-                                && iDynValue.IsNotNil() && iDynValue.Table is Table job)
-                            {
-                                for (int j = 0; j < gears.Length; j++)
-                                {
-                                    switch (signal.value)
-                                    {
-                                        case "0":
-                                            removeGear.Call(iDynValue, gears[j]);
-                                            break;
-                                        default:
-                                            addGear.Call(iDynValue, gears[j]);
-                                            break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Plugin.LoggerService.HandleException(ex, "signal_in");
-                    }
-
-                    break;
-                default:
-                    break;
-            }
+            Plugin.LoggerService.HandleException(ex, "signal_in");
         }
     }
 }

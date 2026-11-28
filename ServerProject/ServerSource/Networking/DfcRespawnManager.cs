@@ -1,258 +1,223 @@
-﻿
-using Barotrauma;
-using Barotrauma.Networking;
-using System;
-using System.Linq;
-using System.Collections.Generic;
-using Barotrauma.Items.Components;
-using HarmonyLib;
+﻿using Barotrauma.Networking;
 using MoonSharp.Interpreter;
-using static Barotrauma.Networking.RespawnManager;
-using System.Collections.Immutable;
-using FarseerPhysics.Collision;
-using Barotrauma.Extensions;
 
-namespace DSSIFactionCraft.Networking
+namespace Barotrauma.DSSIFactionCraft.Networking;
+
+internal sealed class DfcRespawnManager
 {
-    public class DfcRespawnManager
+    private sealed class FactionState(string factionIdentifier)
     {
-        public class FactionState
+        public readonly string Identifier = factionIdentifier;
+        public DateTime RespawnTime;
+        public bool RespawnCountdownStarted;
+
+        public bool AllowRespawn => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
+            && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
+            && faction.Table.RawGet("allowRespawn") is DynValue { Type: DataType.Boolean, Boolean: true };
+
+        public float RespawnIntervalMultiplier => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
+            && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
+            && faction.Table.RawGet("respawnIntervalMultiplier") is DynValue { Type: DataType.Number } multiplier
+                ? Convert.ToSingle(multiplier.Number)
+                : 1.0f;
+
+        public Closure? GetRespawnLimitPerTime => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
+            && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
+            && faction.Table.Get("getRespawnLimitPerTime") is DynValue { Type: DataType.Function } closure
+                ? closure.Function
+                : null;
+
+        public int NumberOfParticipatorsByKeyEvenIfNil => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
+            && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
+            && faction.Table.Get("tryGetParticipatorsByKeyEvenIfNil") is DynValue { Type: DataType.Function } closure
+            && closure.Function.Call(faction) is DynValue { Type: DataType.Table } participators
+                ? participators.Table.Length
+                : -1;
+
+        public Closure? OverrideStartRespawningMessage => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
+            && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
+            && faction.Table.Get("overrideStartRespawningMessage") is DynValue { Type: DataType.Function } closure
+                ? closure.Function
+                : null;
+
+        public Closure? OverrideRespawnedMessage => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
+            && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
+            && faction.Table.Get("overrideRespawnedMessage") is DynValue { Type: DataType.Function } closure
+                ? closure.Function
+                : null;
+    }
+
+    private readonly Dictionary<string, FactionState> factionStates = [];
+    private readonly List<DynValue> respawnedClientAccountIds = [];
+
+    public void Update()
+    {
+        if (GameMain.GameSession is { RoundDuration: < 3.0f }) { return; }
+
+        if (LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions)
         {
-            public readonly string Identifier;
-            public DateTime RespawnTime;
-            public bool RespawnCountdownStarted;
-
-            public FactionState(string factionIdentifier)
+            foreach (DynValue key in factions.Table.Keys)
             {
-                Identifier = factionIdentifier;
+                if (key is not { Type: DataType.String }) { continue; }
+                factionStates.TryAdd(key.String, new FactionState(key.String));
             }
-
-            public bool AllowRespawn => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
-                && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
-                && faction.Table.RawGet("allowRespawn") is DynValue { Type: DataType.Boolean, Boolean: true };
-
-            public float RespawnIntervalMultiplier => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
-                && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
-                && faction.Table.RawGet("respawnIntervalMultiplier") is DynValue { Type: DataType.Number } respawnIntervalMultiplier
-                    ? Convert.ToSingle(respawnIntervalMultiplier.Number)
-                    : 1.0f;
-
-            public Closure? GetRespawnLimitPerTime => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
-                && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
-                && faction.Table.Get("getRespawnLimitPerTime") is DynValue { Type: DataType.Function } getRespawnLimitPerTime
-                    ? getRespawnLimitPerTime.Function
-                    : null;
-
-            public int NumberOfParticipatorsByKeyEvenIfNil => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
-                && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
-                && faction.Table.Get("tryGetParticipatorsByKeyEvenIfNil") is DynValue { Type: DataType.Function } tryGetParticipatorsByKeyEvenIfNil
-                && tryGetParticipatorsByKeyEvenIfNil.Function.Call(faction) is DynValue { Type: DataType.Table } participators
-                    ? participators.Table.Length
-                    : -1;
-
-            public Closure? OverrideStartRespawningMessage => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
-                && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
-                && faction.Table.Get("overrideStartRespawningMessage") is DynValue { Type: DataType.Function } overrideStartRespawningMessage
-                    ? overrideStartRespawningMessage.Function
-                    : null;
-
-            public Closure? OverrideRespawnedMessage => LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions
-                && factions.Table.RawGet(Identifier) is DynValue { Type: DataType.Table } faction
-                && faction.Table.Get("overrideRespawnedMessage") is DynValue { Type: DataType.Function } overrideRespawnedMessage
-                    ? overrideRespawnedMessage.Function
-                    : null;
         }
 
-        public readonly Dictionary<string, FactionState> factionStates = new Dictionary<string, FactionState>();
+        if (factionStates.Count == 0) { return; }
+        if (LuaAccessHelper.DeathTime is not DynValue { Type: DataType.Table } deathTimeValue) { return; }
+        if (LuaAccessHelper.JoinedFaction is not DynValue { Type: DataType.Table } joinedFactionValue) { return; }
 
-        public readonly List<DynValue> respawnedClientAccountIds = new();
+        Table deathTimeTable = deathTimeValue.Table;
+        Table joinedFactionTable = joinedFactionValue.Table;
 
-        public DfcRespawnManager() { }
-
-        public void Update()
+        foreach (FactionState factionState in factionStates.Values)
         {
-            if (GameMain.GameSession is { RoundDuration: < 3.0f }) { return; }
+            if (!factionState.AllowRespawn) { continue; }
 
-            if (LuaAccessHelper.Factions is DynValue { Type: DataType.Table } factions)
+            bool shouldStartCountdown = deathTimeTable.Pairs.Any(WaitForRespawn);
+
+            bool WaitForRespawn(TablePair deathTimePair)
+                => deathTimePair.Key is DynValue { Type: DataType.String } clientAccountId
+                    && joinedFactionTable.RawGet(clientAccountId.String) is DynValue { Type: DataType.Table } faction
+                    && faction.Table.RawGet("identifier") is DynValue { Type: DataType.String } identifier
+                    && identifier.String == factionState.Identifier;
+
+            if (factionState.RespawnCountdownStarted)
             {
-                foreach (var key in factions.Table.Keys)
+                if (!shouldStartCountdown)
                 {
-                    if (key is DynValue { Type: DataType.String })
-                    {
-                        string identifier = key.String;
-                        if (!factionStates.ContainsKey(identifier))
-                        {
-                            factionStates.Add(identifier, new FactionState(identifier));
-                        }
-                    }
+                    factionState.RespawnCountdownStarted = false;
+                }
+            }
+            else if (shouldStartCountdown)
+            {
+                factionState.RespawnCountdownStarted = true;
+                factionState.RespawnTime = DateTime.Now + new TimeSpan(0, 0, 0, 0,
+                    (int)(GameMain.Server.ServerSettings.RespawnInterval * 1000.0f * factionState.RespawnIntervalMultiplier));
+
+                float timeLeft = MathF.Ceiling((float)(factionState.RespawnTime - DateTime.Now).TotalSeconds);
+                string? countdownText;
+
+                if (factionState.OverrideStartRespawningMessage is { } overrideStartRespawningMessage)
+                {
+                    countdownText = overrideStartRespawningMessage.Call(
+                        DynValue.NewString(factionState.Identifier),
+                        DynValue.NewString(GetFactionDisplayName(factionState)),
+                        DynValue.NewNumber(timeLeft)) is DynValue { Type: DataType.String } result
+                            ? result.String
+                            : null;
+                }
+                else
+                {
+                    countdownText = TextManager.GetWithVariables(
+                        "dfc.respawningin",
+                        ("[faction]", GetFactionDisplayName(factionState)),
+                        ("[time]", ToolBox.SecondsToReadableTime(timeLeft))).Value;
+                }
+
+                if (countdownText is not null)
+                {
+                    GameMain.Server.SendChatMessage(countdownText, ChatMessageType.Server);
                 }
             }
 
-            if (factionStates.Any()
-                && LuaAccessHelper.DeathTime.Table is Table deathTimeTable
-                && LuaAccessHelper.JoinedFaction.Table is Table joinedFactionTable)
+            if (!factionState.RespawnCountdownStarted || DateTime.Now <= factionState.RespawnTime) { continue; }
+
+            factionState.RespawnCountdownStarted = false;
+
+            bool respawned = false;
+            respawnedClientAccountIds.Clear();
+
+            void TryRespawn(TablePair deathTimePair)
             {
-                foreach (var factionState in factionStates.Values)
+                if (!WaitForRespawn(deathTimePair)) { return; }
+
+                string clientAccountId = deathTimePair.Key.String;
+                deathTimeTable.Remove(clientAccountId);
+                respawnedClientAccountIds.Add(DynValue.NewString(clientAccountId));
+                respawned = true;
+            }
+
+            if (factionState.GetRespawnLimitPerTime is { } getRespawnLimitPerTime
+                && getRespawnLimitPerTime.Call(
+                    DynValue.NewString(factionState.Identifier),
+                    DynValue.NewNumber(deathTimeTable.Pairs.Count(WaitForRespawn)),
+                    DynValue.NewNumber(factionState.NumberOfParticipatorsByKeyEvenIfNil)) is DynValue { Type: DataType.Number } limitValue
+                && Math.Truncate(limitValue.Number) == limitValue.Number
+                && Convert.ToInt32(limitValue.Number) is int limit
+                && limit > -1)
+            {
+                TablePair[] pairs = [.. deathTimeTable.Pairs];
+                Array.Sort(pairs, (p1, p2)
+                    => deathTimeTable.RawGet(p1.Value) is DynValue { Type: DataType.Number } first
+                        && deathTimeTable.RawGet(p2.Value) is DynValue { Type: DataType.Number } second
+                            ? first.Number.CompareTo(second.Number)
+                            : 0);
+
+                foreach (TablePair pair in pairs.Take(limit))
                 {
-                    if (!factionState.AllowRespawn) { continue; }
-
-                    bool shouldStartCountdown = deathTimeTable.Pairs.Any(WaitForRespawn);
-
-                    bool WaitForRespawn(TablePair deathTimePair)
-                    {
-                        return deathTimePair.Key is DynValue { Type: DataType.String } clientAccountId
-                            //&& deathTimePair.Value is DynValue { Type: DataType.Number } deathTime
-                            && joinedFactionTable.RawGet(clientAccountId.String) is DynValue { Type: DataType.Table } faction
-                            && faction.Table.RawGet("identifier") is DynValue { Type: DataType.String } identifier
-                            && identifier.String == factionState.Identifier;
-                    }
-
-                    if (factionState.RespawnCountdownStarted)
-                    {
-                        if (!shouldStartCountdown)
-                        {
-                            factionState.RespawnCountdownStarted = false;
-                        }
-                    }
-                    else
-                    {
-                        if (shouldStartCountdown)
-                        {
-                            factionState.RespawnCountdownStarted = true;
-                            factionState.RespawnTime = DateTime.Now + new TimeSpan(0, 0, 0, 0, (int)(GameMain.Server.ServerSettings.RespawnInterval * 1000.0f * factionState.RespawnIntervalMultiplier));
-
-                            float timeLeft = MathF.Ceiling((float)(factionState.RespawnTime - DateTime.Now).TotalSeconds);
-
-                            string? respawnText = null;
-
-                            if (factionState.OverrideStartRespawningMessage is Closure overrideStartRespawningMessage)
-                            {
-                                respawnText = overrideStartRespawningMessage.Call(
-                                    DynValue.NewString(factionState.Identifier), // the identifier of this faction
-                                    DynValue.NewString(GetFactionDisplayName()), // the display name of this faction
-                                    DynValue.NewNumber(timeLeft) // the time left in seconds until respawn
-                                ) is DynValue { Type: DataType.String } result
-                                    ? result.String
-                                    : null;
-                            }
-                            else
-                            {
-                                respawnText = TextManager.GetWithVariables(
-                                    "dfc.respawningin",
-                                    ("[faction]", GetFactionDisplayName()),
-                                    ("[time]", ToolBox.SecondsToReadableTime(timeLeft))
-                                ).Value;
-                            }
-
-                            if (respawnText is not null)
-                            {
-                                GameMain.Server.SendChatMessage(respawnText, ChatMessageType.Server);
-                            }
-                        }
-                    }
-
-                    if (factionState.RespawnCountdownStarted && DateTime.Now > factionState.RespawnTime)
-                    {
-                        factionState.RespawnCountdownStarted = false;
-
-                        bool respawned = false;
-                        respawnedClientAccountIds.Clear();
-
-                        void TryRespawn(TablePair deathTimePair)
-                        {
-                            if (WaitForRespawn(deathTimePair))
-                            {
-                                string clientAccountId = deathTimePair.Key.String;
-                                deathTimeTable.Remove(clientAccountId);
-                                respawnedClientAccountIds.Add(DynValue.NewString(clientAccountId));
-                                respawned = true;
-                            }
-                        }
-
-                        if (factionState.GetRespawnLimitPerTime is Closure getRespawnLimitPerTime
-                            && getRespawnLimitPerTime.Call(
-                                DynValue.NewString(factionState.Identifier), // the identifier of this faction
-                                DynValue.NewNumber(deathTimeTable.Pairs.Count(WaitForRespawn)), // how many dead players in this faction
-                                DynValue.NewNumber(factionState.NumberOfParticipatorsByKeyEvenIfNil) // how many players in this faction, even if they are not dead
-                            ) is DynValue { Type: DataType.Number } respawnLimitPerTime
-                            && Math.Truncate(respawnLimitPerTime.Number) == respawnLimitPerTime.Number
-                            && Convert.ToInt32(respawnLimitPerTime.Number) is int limit
-                            && limit > -1)
-                        {
-                            TablePair[] pairs = deathTimeTable.Pairs.ToArray();
-                            Array.Sort(pairs, (p1, p2) =>
-                            {
-                                if (deathTimeTable.RawGet(p1.Value) is DynValue { Type: DataType.Number } dt1
-                                    && deathTimeTable.RawGet(p2.Value) is DynValue { Type: DataType.Number } dt2)
-                                {
-                                    return dt1.Number.CompareTo(dt2.Number);
-                                }
-
-                                return 0;
-                            });
-
-                            pairs.Take(limit).ForEach(TryRespawn);
-                        }
-                        else
-                        {
-                            deathTimeTable.Pairs.ForEachMod(TryRespawn);
-                        }
-
-                        string? respawnText = null;
-
-                        if (factionState.OverrideRespawnedMessage is Closure overrideRespawnedMessage)
-                        {
-                            respawnText = overrideRespawnedMessage.Call(
-                                DynValue.NewString(factionState.Identifier), // the identifier of this faction
-                                DynValue.NewString(GetFactionDisplayName()), // the display name of this faction
-                                DynValue.NewTable(overrideRespawnedMessage.OwnerScript, respawnedClientAccountIds.ToArray()) // the account IDs of the clients that have respawned
-                            ) is DynValue { Type: DataType.String } result
-                                ? result.String
-                                : null;
-                        }
-                        else if (respawned)
-                        {
-                            IEnumerable<string> clientNames = respawnedClientAccountIds
-                                .Select(accountId =>
-                                    GameMain.Server.ConnectedClients.FirstOrDefault(client =>
-                                        client.AccountId.TryUnwrap(out var clientAccountId)
-                                            && clientAccountId.StringRepresentation == accountId.String)
-                                    is Client client
-                                        ? NetworkMember.ClientLogName(client)
-                                        : null)
-                                .OfType<string>();
-
-                            respawnText = TextManager.GetWithVariables("dfc.respawned",
-                                ("[faction]", GetFactionDisplayName()),
-                                ("[clientNames]", string.Join(',', clientNames))
-                            ).Value;
-                        }
-
-                        if (respawnText is not null)
-                        {
-                            GameMain.Server.SendChatMessage(respawnText, ChatMessageType.Server);
-                        }
-                    }
-
-                    string GetFactionDisplayName()
-                    {
-                        if (LuaCsInterop.GetLocalizedText is Closure getLocalizedText
-                            && getLocalizedText.Call(
-                                DynValue.Nil,
-                                DynValue.NewTable(
-                                    getLocalizedText.OwnerScript,
-                                    DynValue.NewString("FactionDisplayName"),
-                                    DynValue.NewString(factionState.Identifier)
-                                )) is DynValue { Type: DataType.Table } result
-                            && result.Table.RawGet("altvalue") is DynValue { Type: DataType.String } factionDisplayName)
-                        {
-                            return factionDisplayName.String;
-                        }
-
-                        return factionState.Identifier;
-                    }
+                    TryRespawn(pair);
                 }
             }
+            else
+            {
+                foreach (TablePair pair in deathTimeTable.Pairs.ToArray())
+                {
+                    TryRespawn(pair);
+                }
+            }
+
+            string? respawnText;
+
+            if (factionState.OverrideRespawnedMessage is { } overrideRespawnedMessage)
+            {
+                respawnText = overrideRespawnedMessage.Call(
+                    DynValue.NewString(factionState.Identifier),
+                    DynValue.NewString(GetFactionDisplayName(factionState)),
+                    DynValue.NewTable(overrideRespawnedMessage.OwnerScript, [.. respawnedClientAccountIds])) is DynValue { Type: DataType.String } result
+                        ? result.String
+                        : null;
+            }
+            else if (respawned)
+            {
+                IEnumerable<string> clientNames = respawnedClientAccountIds
+                    .Select(accountId => GameMain.Server.ConnectedClients.FirstOrDefault(client
+                        => client.AccountId.TryUnwrap(out AccountId? clientAccountId)
+                            && clientAccountId is { } account
+                            && account.StringRepresentation == accountId.String) is Client client
+                                ? NetworkMember.ClientLogName(client)
+                                : null)
+                    .OfType<string>();
+
+                respawnText = TextManager.GetWithVariables("dfc.respawned",
+                    ("[faction]", GetFactionDisplayName(factionState)),
+                    ("[clientNames]", string.Join(',', clientNames))).Value;
+            }
+            else
+            {
+                respawnText = null;
+            }
+
+            if (respawnText is not null)
+            {
+                GameMain.Server.SendChatMessage(respawnText, ChatMessageType.Server);
+            }
         }
+    }
+
+    private static string GetFactionDisplayName(FactionState factionState)
+    {
+        if (LuaCsInterop.GetLocalizedText is { } getLocalizedText
+            && getLocalizedText.Call(
+                DynValue.Nil,
+                DynValue.NewTable(getLocalizedText.OwnerScript,
+                    DynValue.NewString("FactionDisplayName"),
+                    DynValue.NewString(factionState.Identifier))) is DynValue { Type: DataType.Table } result
+            && result.Table.RawGet("altvalue") is DynValue { Type: DataType.String } factionDisplayName)
+        {
+            return factionDisplayName.String;
+        }
+
+        return factionState.Identifier;
     }
 }

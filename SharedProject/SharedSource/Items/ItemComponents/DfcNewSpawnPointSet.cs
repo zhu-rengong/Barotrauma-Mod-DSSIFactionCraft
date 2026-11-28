@@ -1,64 +1,78 @@
-using System;
-using System.Linq;
-using Barotrauma;
-using Barotrauma.Items.Components;
 using MoonSharp.Interpreter;
 
-namespace DSSIFactionCraft.Items.Components
+namespace Barotrauma.DSSIFactionCraft.Items.Components;
+
+internal class DfcNewSpawnPointSet(Item item, ContentXElement element) : ItemComponent(item, element), IDfcTaggable
 {
-    internal class DfcNewSpawnPointSet : ItemComponent, IDfcTaggable
+    [InGameEditable]
+    [Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public string CharacterTags { get; set; } = "";
+
+    [InGameEditable]
+    [Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public string SpawnPointSetIdentifier { get; set; } = "";
+
+    [InGameEditable]
+    [Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public bool FilterByTag { get; set; }
+
+    [InGameEditable]
+    [Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public string Tag { get; set; } = "";
+
+    [InGameEditable]
+    [Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public bool FilterBySpawnType { get; set; }
+
+    [InGameEditable]
+    [Serialize(SpawnType.Human | SpawnType.Enemy, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public SpawnType SpawnType { get; set; }
+
+    [InGameEditable]
+    [Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public bool FilterByAssignedJob { get; set; }
+
+    [InGameEditable]
+    [Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public string AssignedJob { get; set; } = "";
+
+    [InGameEditable]
+    [Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public bool FilterByTeamID { get; set; }
+
+    [InGameEditable]
+    [Serialize(CharacterTeamType.None, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
+    public CharacterTeamType TeamID { get; set; }
+
+    public override void OnItemLoaded()
     {
-        [InGameEditable(), Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public string CharacterTags { get; set; }
+        base.OnItemLoaded();
+        if (SpawnPointSetIdentifier.IsNullOrEmpty() && !Identifier.IsEmpty) { SpawnPointSetIdentifier = Identifier.Value; }
+    }
 
-        [InGameEditable, Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public string Identifier { get; set; }
+    private string GetIdentifier() => !SpawnPointSetIdentifier.IsNullOrEmpty() ? SpawnPointSetIdentifier : Identifier.Value;
 
-        [InGameEditable, Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public bool FilterByTag { get; set; }
+    public static DynValue GetParameterTable(Item item)
+    {
+        if (item.GetComponent<DfcNewSpawnPointSet>() is not { } component) { return DynValue.Nil; }
 
-        [InGameEditable, Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public string Tag { get; set; }
+        DynValue dynValue = DynValue.NewTable(LuaCsSetup.Instance.Lua);
+        string identifier = component.GetIdentifier();
+        dynValue.Table["identifier"] = identifier.IsNullOrEmpty() ? DynValue.Nil : identifier;
+        dynValue.Table["tag"] = component.FilterByTag ? component.Tag : DynValue.Nil;
+        dynValue.Table["spawnType"] = component.FilterBySpawnType ? component.SpawnType : DynValue.Nil;
+        dynValue.Table["assignedJob"] = component.FilterByAssignedJob ? component.AssignedJob : DynValue.Nil;
+        dynValue.Table["teamID"] = component.FilterByTeamID ? component.TeamID : DynValue.Nil;
+        dynValue.Table["characterTags"] = LuaUtils.SplitToTable(component.CharacterTags, ',', StringSplitOptions.RemoveEmptyEntries);
 
-        [InGameEditable, Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public bool FilterBySpawnType { get; set; }
-
-        [InGameEditable, Serialize(SpawnType.Human | SpawnType.Enemy, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public SpawnType SpawnType { get; set; }
-
-        [InGameEditable, Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public bool FilterByAssignedJob { get; set; }
-
-        [InGameEditable, Serialize("", IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public string AssignedJob { get; set; }
-
-        [InGameEditable, Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public bool FilterByTeamID { get; set; }
-
-        [InGameEditable, Serialize(CharacterTeamType.None, IsPropertySaveable.Yes, alwaysUseInstanceValues: true, translationTextTag: "sp.")]
-        public CharacterTeamType TeamID { get; set; }
-
-        public static DynValue GetParameterTable(Item item)
+        foreach (TablePair pair in dynValue.Table.Pairs.ToArray())
         {
-            var component = item.GetComponent<DfcNewSpawnPointSet>();
-            if (component == null) { return DynValue.Nil; }
-            var dynValue = DynValue.NewTable(LuaCsSetup.Instance.Lua);
-            dynValue.Table["identifier"] = component.Identifier.IsNullOrEmpty() ? DynValue.Nil : component.Identifier;
-            dynValue.Table["tag"] = component.FilterByTag ? component.Tag : DynValue.Nil;
-            dynValue.Table["spawnType"] = component.FilterBySpawnType ? component.SpawnType : DynValue.Nil;
-            dynValue.Table["assignedJob"] = component.FilterByAssignedJob ? component.AssignedJob : DynValue.Nil;
-            dynValue.Table["teamID"] = component.FilterByTeamID ? component.TeamID : DynValue.Nil;
-            dynValue.Table["characterTags"] = LuaUtils.SplitToTable(component.CharacterTags, ',', StringSplitOptions.RemoveEmptyEntries);
-            foreach (var pair in dynValue.Table.Pairs.ToArray())
+            if (pair.Value is { Type: DataType.String } stringValue && stringValue.String.IsNullOrEmpty())
             {
-                if (pair.Value.Type == DataType.String && pair.Value.String.IsNullOrEmpty())
-                {
-                    dynValue.Table.Remove(pair.Key);
-                }
+                dynValue.Table.Remove(pair.Key);
             }
-            return dynValue;
         }
 
-        public DfcNewSpawnPointSet(Item item, ContentXElement element) : base(item, element) { }
+        return dynValue;
     }
 }

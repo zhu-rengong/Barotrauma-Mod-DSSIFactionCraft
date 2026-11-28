@@ -33,28 +33,31 @@ Hook.Add("loaded", function()
         end
     end
 
-    LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet]]
-    LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewFaction]]
-    LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewJob]]
-    LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewGear]]
+    LuaUserData.RegisterType [[Barotrauma.DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet]]
+    LuaUserData.RegisterType [[Barotrauma.DSSIFactionCraft.Items.Components.DfcNewFaction]]
+    LuaUserData.RegisterType [[Barotrauma.DSSIFactionCraft.Items.Components.DfcNewJob]]
+    LuaUserData.RegisterType [[Barotrauma.DSSIFactionCraft.Items.Components.DfcNewGear]]
     DFC.Components = {
-        DfcNewSpawnPointSet = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet]],
-        DfcNewFaction = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewFaction]],
-        DfcNewJob = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewJob]],
-        DfcNewGear = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewGear]],
+        DfcNewSpawnPointSet = LuaUserData.CreateStatic [[Barotrauma.DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet]],
+        DfcNewFaction = LuaUserData.CreateStatic [[Barotrauma.DSSIFactionCraft.Items.Components.DfcNewFaction]],
+        DfcNewJob = LuaUserData.CreateStatic [[Barotrauma.DSSIFactionCraft.Items.Components.DfcNewJob]],
+        DfcNewGear = LuaUserData.CreateStatic [[Barotrauma.DSSIFactionCraft.Items.Components.DfcNewGear]],
     }
 
     DFC.OverrideRespawnManager = false
 
-    LuaUserData.RegisterType [[DSSIFactionCraft.CharacterUtils]]
-    local CharacterUtils = LuaUserData.CreateStatic [[DSSIFactionCraft.CharacterUtils]]
+    LuaUserData.RegisterType [[Barotrauma.DSSIFactionCraft.CharacterUtils]]
+    local CharacterUtils = LuaUserData.CreateStatic [[Barotrauma.DSSIFactionCraft.CharacterUtils]]
     ---@type fun(character: Barotrauma.Character, tags: string[])
     DFC.AddCharacterTags = CharacterUtils.AddTags
     ---@type fun(character: Barotrauma.Character) : string[]
     DFC.GetCharacterTags = CharacterUtils.GetTags
 
-    LuaUserData.RegisterType [[DSSIFactionCraft.XMLExtensions]]
-    local XMLExtensions = LuaUserData.CreateStatic [[DSSIFactionCraft.XMLExtensions]]
+    LuaUserData.RegisterType [[Barotrauma.DSSIFactionCraft.ClientUtils]]
+    DFC.ClientUtils = LuaUserData.CreateStatic [[Barotrauma.DSSIFactionCraft.ClientUtils]]
+
+    LuaUserData.RegisterType [[Barotrauma.DSSIFactionCraft.XMLExtensions]]
+    local XMLExtensions = LuaUserData.CreateStatic [[Barotrauma.DSSIFactionCraft.XMLExtensions]]
     ---@type fun(submarineElement : System.Xml.Linq.XElement, xpath : string) : System.Xml.Linq.XElement[]
     DFC.XMLExtensions = {
         XPathSelectElements = XMLExtensions.XPathSelectElements
@@ -101,16 +104,6 @@ Hook.Add("loaded", function()
             end
         end
     )
-
-    if SERVER then
-        Hook.Add("item.readPropertyChange", "DFC",
-            ---@param item Barotrauma.Item
-            function(item)
-                if item.HasTag("dfc_mapdevtool") then
-                    return true;
-                end
-            end)
-    end
 
     print("initialized dfc successfully!")
 end)
