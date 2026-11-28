@@ -8,8 +8,8 @@ internal partial class DfcScriptWearableDyeing : ItemComponent
     {
         public bool? OnInventoryPutItem(Inventory inventory, Item item, Character user, int i, bool removeItem)
         {
-            if (removeItem || user is null || inventory.Owner is not Character) { return null; }
-            Dye(item, user);
+            if (inventory.Owner is not Character wearer) { return null; }
+            Dye(item, wearer);
             return null;
         }
     }
