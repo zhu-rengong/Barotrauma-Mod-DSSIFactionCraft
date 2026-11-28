@@ -1,7 +1,3 @@
-#if CLIENT
-using DSSIFactionCraft.Gui;
-#endif
-
 namespace DSSIFactionCraft;
 
 public sealed partial class Plugin : IBarotraumaPlugin
@@ -31,11 +27,7 @@ public sealed partial class Plugin : IBarotraumaPlugin
     {
         InitProjectSpecific();
         PluginServiceProvider.GetService<IItemComponentRegistrar>().RegisterAllItemComponents();
-        IHarmonyProvider harmonyProvider = PluginServiceProvider.GetService<IHarmonyProvider>();
-        harmonyProvider.PatchAll();
-#if CLIENT
-        TabMenuCrewListPatch.Apply(harmonyProvider);
-#endif
+        PluginServiceProvider.GetService<IHarmonyProvider>().PatchAll();
     }
 
     partial void InitProjectSpecific();
