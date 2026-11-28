@@ -1,6 +1,6 @@
 {
   "solution": {
-    "path": "DSSIFactionCraft.sln",
+    "path": "MyMod.sln",
     "projects": [
       "ClientProject\\WindowsClient.csproj",
       "ServerProject\\WindowsServer.csproj",
