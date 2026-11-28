@@ -20,41 +20,24 @@ internal static class TabMenuCrewListPatch
         }
     }
 
-    internal static void CreatePlaceholderRow(TabMenu tabMenu, int teamIndex, Character? character, string name)
+    internal static bool ShouldHideDetails(CharacterTeamType teamID)
+        => GameMain.GameSession?.GameMode is not PvPMode
+            && !IsObserver
+            && teamID is CharacterTeamType.Team1 or CharacterTeamType.Team2
+            && teamID != MyTeam;
+
+    internal static void NeutralizeRowNameColor(TabMenu tabMenu, int teamIndex)
     {
         if (tabMenu.crewListArray is null || teamIndex < 0 || teamIndex >= tabMenu.crewListArray.Length) { return; }
         GUIListBox list = tabMenu.crewListArray[teamIndex];
         if (list is null) { return; }
-
-        var frame = new GUIFrame(new RectTransform(new Point(list.Content.Rect.Width, GUI.IntScale(33f)), list.Content.RectTransform), style: "ListBoxElement")
+        if (list.Content.Children.LastOrDefault() is not GUIFrame row) { return; }
+        if (row.Children.ElementAtOrDefault(0) is not GUILayoutGroup paddedFrame) { return; }
+        if (paddedFrame.Children.ElementAtOrDefault(1) is GUITextBlock nameBlock)
         {
-            CanBeFocused = false
-        };
-
-        var paddedFrame = new GUILayoutGroup(new RectTransform(new Vector2(1f, 0.9f), frame.RectTransform, Anchor.Center), isHorizontal: true)
-        {
-            AbsoluteSpacing = 2,
-            Stretch = true
-        };
-
-        new GUITextBlock(new RectTransform(new Point(tabMenu.jobColumnWidth, paddedFrame.Rect.Height), paddedFrame.RectTransform), string.Empty) { CanBeFocused = false };
-        new GUITextBlock(new RectTransform(new Point(tabMenu.characterColumnWidth, paddedFrame.Rect.Height), paddedFrame.RectTransform), ToolBox.LimitString(name, GUIStyle.Font, tabMenu.characterColumnWidth), textAlignment: Alignment.Center, textColor: GUIStyle.TextColorNormal) { CanBeFocused = false };
-        new GUITextBlock(new RectTransform(new Point(tabMenu.pingColumnWidth, paddedFrame.Rect.Height), paddedFrame.RectTransform), string.Empty) { CanBeFocused = false };
-        if (GameMain.GameSession?.Campaign is MultiPlayerCampaign)
-        {
-            new GUILayoutGroup(new RectTransform(new Point(tabMenu.walletColumnWidth, paddedFrame.Rect.Height), paddedFrame.RectTransform, Anchor.Center), childAnchor: Anchor.Center) { CanBeFocused = false };
-        }
-
-        paddedFrame.Recalculate();
-
-        if (character is not null && tabMenu.linkedGUIList is not null)
-        {
-            tabMenu.linkedGUIList.Add(new TabMenu.LinkedGUI(character, frame, textBlock: null));
+            nameBlock.TextColor = GUIStyle.TextColorNormal;
         }
     }
-
-    internal static int GetTeamIndex(TabMenu tabMenu, CharacterTeamType teamID)
-        => tabMenu.teamIDs is null ? -1 : tabMenu.teamIDs.IndexOf(teamID);
 
     [HarmonyPatch(typeof(TabMenu), nameof(TabMenu.CreateCrewListFrame))]
     private static class PatchCreateCrewListFrame
@@ -194,57 +177,42 @@ internal static class TabMenuCrewListPatch
     [HarmonyPatch(typeof(TabMenu), nameof(TabMenu.CreateMultiPlayerCharacterElement))]
     private static class PatchCreateMultiPlayerCharacterElement
     {
-        private static bool Prefix(TabMenu __instance, Character character, int teamID, CharacterInfo justCharacterInfo)
+        private static bool Prefix(TabMenu __instance, int teamID, CharacterInfo justCharacterInfo)
         {
-            if (GameMain.GameSession is null || GameMain.GameSession.GameMode is PvPMode) { return true; }
-            if (IsObserver) { return true; }
+            if (justCharacterInfo is null) { return true; }
+            if (GameMain.GameSession?.GameMode is PvPMode) { return true; }
             if (__instance.teamIDs is null || teamID < 0 || teamID >= __instance.teamIDs.Count) { return true; }
+            return justCharacterInfo.TeamID == __instance.teamIDs[teamID];
+        }
 
-            CharacterTeamType targetTeam = __instance.teamIDs[teamID];
-            if (justCharacterInfo is not null)
-            {
-                if (justCharacterInfo.TeamID != targetTeam) { return false; }
-                if (targetTeam == MyTeam) { return true; }
-                CreatePlaceholderRow(__instance, teamID, justCharacterInfo.Character, justCharacterInfo.Name);
-                return false;
-            }
-
-            if (character is null) { return true; }
-            if (targetTeam == MyTeam) { return true; }
-            CreatePlaceholderRow(__instance, teamID, character, character.Info?.Name ?? character.Name);
-            return false;
+        private static void Postfix(TabMenu __instance, int teamID)
+        {
+            if (__instance.teamIDs is null || teamID < 0 || teamID >= __instance.teamIDs.Count) { return; }
+            if (!ShouldHideDetails(__instance.teamIDs[teamID])) { return; }
+            NeutralizeRowNameColor(__instance, teamID);
         }
     }
 
     [HarmonyPatch(typeof(TabMenu), nameof(TabMenu.CreateMultiPlayerClientElement))]
     private static class PatchCreateMultiPlayerClientElement
     {
-        private static bool Prefix(TabMenu __instance, Client client)
+        private static void Postfix(TabMenu __instance, Client client)
         {
-            if (GameMain.GameSession is null || GameMain.GameSession.GameMode is PvPMode) { return true; }
-            if (IsObserver) { return true; }
-            if (client.Character is not { } character) { return true; }
-            if (character.TeamID == MyTeam) { return true; }
-
-            int teamIndex = GetTeamIndex(__instance, character.TeamID);
-            if (teamIndex < 0) { return false; }
-            CreatePlaceholderRow(__instance, teamIndex, character, character.Info?.Name ?? character.Name);
-            return false;
+            if (client.Character?.Info is not { } info || !ShouldHideDetails(info.TeamID)) { return; }
+            int teamIndex = __instance.GetTeamIndex(client);
+            if (teamIndex < 0) { teamIndex = 0; }
+            NeutralizeRowNameColor(__instance, teamIndex);
         }
     }
 
     [HarmonyPatch(typeof(TabMenu), nameof(TabMenu.CreateSinglePlayerCharacterElement))]
     private static class PatchCreateSinglePlayerCharacterElement
     {
-        private static bool Prefix(TabMenu __instance, Character character, int i)
+        private static void Postfix(TabMenu __instance, int i)
         {
-            if (GameMain.GameSession is null || GameMain.GameSession.GameMode is PvPMode) { return true; }
-            if (IsObserver) { return true; }
-            if (character is null || __instance.teamIDs is null || i < 0 || i >= __instance.teamIDs.Count) { return true; }
-            if (__instance.teamIDs[i] == MyTeam) { return true; }
-
-            CreatePlaceholderRow(__instance, i, character, character.Info?.Name ?? character.Name);
-            return false;
+            if (__instance.teamIDs is null || i < 0 || i >= __instance.teamIDs.Count) { return; }
+            if (!ShouldHideDetails(__instance.teamIDs[i])) { return; }
+            NeutralizeRowNameColor(__instance, i);
         }
     }
 }
