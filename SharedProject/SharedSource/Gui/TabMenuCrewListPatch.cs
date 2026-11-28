@@ -20,7 +20,7 @@ internal static class TabMenuCrewListPatch
         }
     }
 
-    internal static void CreatePlaceholderRow(TabMenu tabMenu, int teamIndex, Character? character)
+    internal static void CreatePlaceholderRow(TabMenu tabMenu, int teamIndex, Character? character, string name)
     {
         if (tabMenu.crewListArray is null || teamIndex < 0 || teamIndex >= tabMenu.crewListArray.Length) { return; }
         GUIListBox list = tabMenu.crewListArray[teamIndex];
@@ -38,7 +38,7 @@ internal static class TabMenuCrewListPatch
         };
 
         new GUITextBlock(new RectTransform(new Point(tabMenu.jobColumnWidth, paddedFrame.Rect.Height), paddedFrame.RectTransform), string.Empty) { CanBeFocused = false };
-        new GUITextBlock(new RectTransform(new Point(tabMenu.characterColumnWidth, paddedFrame.Rect.Height), paddedFrame.RectTransform), TextManager.Get("unknown"), textAlignment: Alignment.Center, textColor: GUIStyle.TextColorDim) { CanBeFocused = false };
+        new GUITextBlock(new RectTransform(new Point(tabMenu.characterColumnWidth, paddedFrame.Rect.Height), paddedFrame.RectTransform), ToolBox.LimitString(name, GUIStyle.Font, tabMenu.characterColumnWidth), textAlignment: Alignment.Center, textColor: GUIStyle.TextColorNormal) { CanBeFocused = false };
         new GUITextBlock(new RectTransform(new Point(tabMenu.pingColumnWidth, paddedFrame.Rect.Height), paddedFrame.RectTransform), string.Empty) { CanBeFocused = false };
         if (GameMain.GameSession?.Campaign is MultiPlayerCampaign)
         {
@@ -61,6 +61,7 @@ internal static class TabMenuCrewListPatch
     {
         private static bool Prefix(TabMenu __instance, GUIFrame crewFrame)
         {
+            CrewListRefreshPatch.ResetTracking();
             if (GameMain.GameSession?.CrewManager is not { } crewManager) { return true; }
             if (GameMain.GameSession.GameMode is PvPMode) { return true; }
             if (!TryGetTeams(crewManager, out List<CharacterTeamType> teams)) { return true; }
@@ -204,13 +205,13 @@ internal static class TabMenuCrewListPatch
             {
                 if (justCharacterInfo.TeamID != targetTeam) { return false; }
                 if (targetTeam == MyTeam) { return true; }
-                CreatePlaceholderRow(__instance, teamID, justCharacterInfo.Character);
+                CreatePlaceholderRow(__instance, teamID, justCharacterInfo.Character, justCharacterInfo.Name);
                 return false;
             }
 
             if (character is null) { return true; }
             if (targetTeam == MyTeam) { return true; }
-            CreatePlaceholderRow(__instance, teamID, character);
+            CreatePlaceholderRow(__instance, teamID, character, character.Info?.Name ?? character.Name);
             return false;
         }
     }
@@ -227,7 +228,7 @@ internal static class TabMenuCrewListPatch
 
             int teamIndex = GetTeamIndex(__instance, character.TeamID);
             if (teamIndex < 0) { return false; }
-            CreatePlaceholderRow(__instance, teamIndex, character);
+            CreatePlaceholderRow(__instance, teamIndex, character, character.Info?.Name ?? character.Name);
             return false;
         }
     }
@@ -242,7 +243,7 @@ internal static class TabMenuCrewListPatch
             if (character is null || __instance.teamIDs is null || i < 0 || i >= __instance.teamIDs.Count) { return true; }
             if (__instance.teamIDs[i] == MyTeam) { return true; }
 
-            CreatePlaceholderRow(__instance, i, character);
+            CreatePlaceholderRow(__instance, i, character, character.Info?.Name ?? character.Name);
             return false;
         }
     }
