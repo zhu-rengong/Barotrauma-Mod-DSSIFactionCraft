@@ -3,9 +3,17 @@
 public sealed partial class Plugin : IBarotraumaPlugin
 {
     private static readonly List<Action<IEventService>> unsubscribers = [];
-    private static IEventService? eventService;
+    private static WeakReference<IEventService>? eventService;
 
-    internal static IEventService EventService => eventService ??= LuaCsSetup.Instance.EventService;
+    internal static IEventService EventService
+    {
+        get
+        {
+            IEventService service = LuaCsSetup.Instance.EventService;
+            eventService = new(service);
+            return service;
+        }
+    }
 
     internal static ILoggerService LoggerService => LuaCsSetup.Instance.Logger;
 
@@ -30,7 +38,9 @@ public sealed partial class Plugin : IBarotraumaPlugin
 
     public void Dispose()
     {
-        if (eventService is { IsDisposed: false } service)
+        if (eventService is not null
+            && eventService.TryGetTarget(out IEventService? service)
+            && service is { IsDisposed: false })
         {
             foreach (Action<IEventService> unsubscribe in unsubscribers)
             {
