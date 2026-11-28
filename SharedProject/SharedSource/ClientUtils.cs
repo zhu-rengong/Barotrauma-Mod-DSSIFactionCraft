@@ -1,6 +1,6 @@
 using MoonSharp.Interpreter;
 
-namespace Barotrauma.DSSIFactionCraft;
+namespace DSSIFactionCraft;
 
 internal static class ClientUtils
 {

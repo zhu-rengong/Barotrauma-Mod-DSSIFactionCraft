@@ -1,6 +1,6 @@
 using Barotrauma.LuaCs.Events;
 
-namespace Barotrauma.DSSIFactionCraft.Items.Components;
+namespace DSSIFactionCraft.Items.Components;
 
 internal class DfcItemCleaner : ItemComponent
 {

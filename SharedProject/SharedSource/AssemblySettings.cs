@@ -1,4 +1,4 @@
-﻿global using System;
+global using System;
 global using System.Collections.Generic;
 global using System.Linq;
 global using System.Runtime.CompilerServices;
@@ -17,4 +17,4 @@ global using MoonSharp.Interpreter;
 [assembly: IgnoresAccessChecksTo("DedicatedServer")]
 [assembly: IgnoresAccessChecksTo("MoonSharp.Interpreter")]
 
-namespace Barotrauma.DSSIFactionCraft;
+namespace DSSIFactionCraft;

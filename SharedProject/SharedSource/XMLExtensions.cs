@@ -1,7 +1,7 @@
 using System.Xml.Linq;
 using System.Xml.XPath;
 
-namespace Barotrauma.DSSIFactionCraft;
+namespace DSSIFactionCraft;
 
 internal static class XMLExtensions
 {

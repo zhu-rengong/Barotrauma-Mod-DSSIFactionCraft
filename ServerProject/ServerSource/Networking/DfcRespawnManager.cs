@@ -1,7 +1,7 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using MoonSharp.Interpreter;
 
-namespace Barotrauma.DSSIFactionCraft.Networking;
+namespace DSSIFactionCraft.Networking;
 
 internal sealed class DfcRespawnManager
 {

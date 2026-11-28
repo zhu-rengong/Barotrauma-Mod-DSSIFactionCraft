@@ -1,4 +1,4 @@
-namespace Barotrauma.DSSIFactionCraft;
+namespace DSSIFactionCraft;
 
 internal static class RegionUtils
 {

@@ -1,8 +1,8 @@
-﻿using Barotrauma.DSSIFactionCraft.Items;
-using Barotrauma.DSSIFactionCraft.Networking;
+using DSSIFactionCraft.Items;
+using DSSIFactionCraft.Networking;
 using HarmonyLib;
 
-namespace Barotrauma.DSSIFactionCraft;
+namespace DSSIFactionCraft;
 
 public sealed partial class Plugin
 {

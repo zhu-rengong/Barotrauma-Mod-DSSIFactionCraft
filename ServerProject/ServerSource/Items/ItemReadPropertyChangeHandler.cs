@@ -1,4 +1,4 @@
-namespace Barotrauma.DSSIFactionCraft.Items;
+namespace DSSIFactionCraft.Items;
 
 internal sealed class ItemReadPropertyChangeHandler : IEventItemReadPropertyChange
 {

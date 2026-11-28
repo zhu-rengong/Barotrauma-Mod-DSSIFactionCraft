@@ -1,6 +1,6 @@
 using Barotrauma.LuaCs.Events;
 
-namespace Barotrauma.DSSIFactionCraft.Items.Components;
+namespace DSSIFactionCraft.Items.Components;
 
 [Obsolete]
 internal class DfcDataGetter(Item item, ContentXElement element) : ItemComponent(item, element)

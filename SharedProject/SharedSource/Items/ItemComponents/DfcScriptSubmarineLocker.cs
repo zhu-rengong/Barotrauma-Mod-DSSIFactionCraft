@@ -1,7 +1,7 @@
 using Barotrauma.LuaCs.Events;
 using HarmonyLib;
 
-namespace Barotrauma.DSSIFactionCraft.Items.Components;
+namespace DSSIFactionCraft.Items.Components;
 
 internal class DfcScriptSubmarineLocker : ItemComponent
 {

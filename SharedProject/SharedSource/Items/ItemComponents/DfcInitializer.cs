@@ -1,4 +1,4 @@
-namespace Barotrauma.DSSIFactionCraft.Items.Components;
+namespace DSSIFactionCraft.Items.Components;
 
 internal class DfcInitializer(Item item, ContentXElement element) : ItemComponent(item, element)
 {

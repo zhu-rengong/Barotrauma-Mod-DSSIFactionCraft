@@ -1,6 +1,6 @@
-﻿using MoonSharp.Interpreter;
+using MoonSharp.Interpreter;
 
-namespace Barotrauma.DSSIFactionCraft.Networking;
+namespace DSSIFactionCraft.Networking;
 
 internal static class LuaCsInterop
 {

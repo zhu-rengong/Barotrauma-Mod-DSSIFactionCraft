@@ -1,7 +1,7 @@
 using Barotrauma.LuaCs.Events;
-using TargetType = Barotrauma.DSSIFactionCraft.CharacterUtils.TargetType;
+using TargetType = DSSIFactionCraft.CharacterUtils.TargetType;
 
-namespace Barotrauma.DSSIFactionCraft.Items.Components;
+namespace DSSIFactionCraft.Items.Components;
 
 internal class DfcEventCharacterDeath : ItemComponent
 {

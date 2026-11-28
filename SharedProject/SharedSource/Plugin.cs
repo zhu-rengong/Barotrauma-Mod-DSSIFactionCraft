@@ -1,4 +1,4 @@
-﻿namespace Barotrauma.DSSIFactionCraft;
+namespace DSSIFactionCraft;
 
 public sealed partial class Plugin : IBarotraumaPlugin
 {

@@ -1,6 +1,6 @@
 using MoonSharp.Interpreter;
 
-namespace Barotrauma.DSSIFactionCraft.Items.Components;
+namespace DSSIFactionCraft.Items.Components;
 
 internal class DfcNewSpawnPointSet(Item item, ContentXElement element) : ItemComponent(item, element), IDfcTaggable
 {

@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <RootNamespace>Barotrauma.$(ModName)</RootNamespace>
+    <RootNamespace>$(ModName)</RootNamespace>
     <AssemblyName>$(ModName)$(BuildTarget)</AssemblyName>
     <GenerateDocumentationFile>False</GenerateDocumentationFile>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>

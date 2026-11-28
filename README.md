@@ -1,5 +1,8 @@
 # Changelog
 ## DFC
+### 3.3.0
+- C# 类型命名空间不再带 `Barotrauma.` 前缀，外部脚本按 `DSSIFactionCraft.*` 引用。
+- 运行前提：需要在 **LuaCsForBarotrauma** 的设置中勾选 *DisableLuaSandbox*；未关闭时 Mod 会在日志中提示并跳过 Lua 侧初始化。
 ### 3.2.0
 - 适配游戏 1.15.33.2：C# 部分改为**原生插件**（`PluginInfo.xml` + `IBarotraumaPlugin`）加载，Lua 仍由 LuaCsForBarotrauma 执行，`ModConfig.xml` 不再声明程序集。
 - 物品组件改为在插件初始化时向宿主注册，地图开发工具与潜艇中的 DFC 组件重新可被识别与解析。

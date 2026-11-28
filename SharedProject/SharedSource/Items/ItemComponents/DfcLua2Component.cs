@@ -7,7 +7,7 @@ using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Interop;
 
-namespace Barotrauma.DSSIFactionCraft.Items.Components;
+namespace DSSIFactionCraft.Items.Components;
 
 internal partial class DfcLua2Component : ItemComponent
 {
