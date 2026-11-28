@@ -14,6 +14,11 @@
 
 - `<官方插件源码根目录>` —— 官方 DLC Plugin源码
 
+## LuaCs 参考源码
+
+- `<LuaCsForBarotraumaPlugin源码根目录>`
+- `<LuaCsModTemplate源码根目录>`
+
 ## 游戏本体安装目录
 
 - `<游戏安装目录>` —— 只读，禁止写入或修改
