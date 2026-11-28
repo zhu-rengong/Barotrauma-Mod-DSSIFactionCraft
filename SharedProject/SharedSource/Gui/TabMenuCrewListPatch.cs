@@ -26,17 +26,46 @@ internal static class TabMenuCrewListPatch
             && teamID is CharacterTeamType.Team1 or CharacterTeamType.Team2
             && teamID != MyTeam;
 
-    internal static void NeutralizeRowNameColor(TabMenu tabMenu, int teamIndex)
+    internal static GUIFrame? GetLastRow(TabMenu tabMenu, int teamIndex)
     {
-        if (tabMenu.crewListArray is null || teamIndex < 0 || teamIndex >= tabMenu.crewListArray.Length) { return; }
+        if (tabMenu.crewListArray is null || teamIndex < 0 || teamIndex >= tabMenu.crewListArray.Length) { return null; }
         GUIListBox list = tabMenu.crewListArray[teamIndex];
-        if (list is null) { return; }
-        if (list.Content.Children.LastOrDefault() is not GUIFrame row) { return; }
+        return list?.Content?.Children.LastOrDefault() as GUIFrame;
+    }
+
+    internal static void NeutralizeRowNameColor(GUIFrame row)
+    {
         if (row.Children.ElementAtOrDefault(0) is not GUILayoutGroup paddedFrame) { return; }
         if (paddedFrame.Children.ElementAtOrDefault(1) is GUITextBlock nameBlock)
         {
             nameBlock.TextColor = GUIStyle.TextColorNormal;
         }
+    }
+
+    internal static Client? FindClient(Character? character)
+    {
+        if (character is null || GameMain.Client is not { } gameClient) { return null; }
+
+        Client? client = gameClient.PreviouslyConnectedClients.FirstOrDefault(c => c.Character == character)
+            ?? gameClient.PreviouslyConnectedClients.FirstOrDefault(c => c.CharacterID == character.ID)
+            ?? gameClient.ConnectedClients.FirstOrDefault(c => c.Character == character)
+            ?? gameClient.ConnectedClients.FirstOrDefault(c => c.CharacterID == character.ID);
+        if (client is not null) { return client; }
+        if (character is AICharacter) { return null; }
+
+        return gameClient.PreviouslyConnectedClients.FirstOrDefault(c => c.Character is null && string.Equals(c.Name, character.Name, StringComparison.Ordinal))
+            ?? gameClient.ConnectedClients.FirstOrDefault(c => c.Character is null && string.Equals(c.Name, character.Name, StringComparison.Ordinal));
+    }
+
+    internal static void AttachModerationMenu(GUIFrame row, Character? character)
+    {
+        if (character is null || GameMain.Client is null) { return; }
+        row.OnSecondaryClicked = (component, data) =>
+        {
+            if (FindClient(character) is not { } client) { return false; }
+            NetLobbyScreen.CreateModerationContextMenu(client);
+            return true;
+        };
     }
 
     [HarmonyPatch(typeof(TabMenu), nameof(TabMenu.CreateCrewListFrame))]
@@ -177,19 +206,24 @@ internal static class TabMenuCrewListPatch
     [HarmonyPatch(typeof(TabMenu), nameof(TabMenu.CreateMultiPlayerCharacterElement))]
     private static class PatchCreateMultiPlayerCharacterElement
     {
-        private static bool Prefix(TabMenu __instance, int teamID, CharacterInfo justCharacterInfo)
+        private static bool Prefix(TabMenu __instance, int teamID, CharacterInfo justCharacterInfo, out bool __state)
         {
+            __state = true;
             if (justCharacterInfo is null) { return true; }
             if (GameMain.GameSession?.GameMode is PvPMode) { return true; }
             if (__instance.teamIDs is null || teamID < 0 || teamID >= __instance.teamIDs.Count) { return true; }
-            return justCharacterInfo.TeamID == __instance.teamIDs[teamID];
+            __state = justCharacterInfo.TeamID == __instance.teamIDs[teamID];
+            return __state;
         }
 
-        private static void Postfix(TabMenu __instance, int teamID)
+        private static void Postfix(TabMenu __instance, Character character, int teamID, CharacterInfo justCharacterInfo, bool __state)
         {
+            if (!__state) { return; }
             if (__instance.teamIDs is null || teamID < 0 || teamID >= __instance.teamIDs.Count) { return; }
             if (!ShouldHideDetails(__instance.teamIDs[teamID])) { return; }
-            NeutralizeRowNameColor(__instance, teamID);
+            if (GetLastRow(__instance, teamID) is not { } row) { return; }
+            NeutralizeRowNameColor(row);
+            AttachModerationMenu(row, character ?? justCharacterInfo?.Character);
         }
     }
 
@@ -201,7 +235,9 @@ internal static class TabMenuCrewListPatch
             if (client.Character?.Info is not { } info || !ShouldHideDetails(info.TeamID)) { return; }
             int teamIndex = __instance.GetTeamIndex(client);
             if (teamIndex < 0) { teamIndex = 0; }
-            NeutralizeRowNameColor(__instance, teamIndex);
+            if (GetLastRow(__instance, teamIndex) is not { } row) { return; }
+            NeutralizeRowNameColor(row);
+            AttachModerationMenu(row, client.Character);
         }
     }
 
@@ -212,7 +248,8 @@ internal static class TabMenuCrewListPatch
         {
             if (__instance.teamIDs is null || i < 0 || i >= __instance.teamIDs.Count) { return; }
             if (!ShouldHideDetails(__instance.teamIDs[i])) { return; }
-            NeutralizeRowNameColor(__instance, i);
+            if (GetLastRow(__instance, i) is not { } row) { return; }
+            NeutralizeRowNameColor(row);
         }
     }
 }
