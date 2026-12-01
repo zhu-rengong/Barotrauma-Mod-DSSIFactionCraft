@@ -1,5 +1,17 @@
 if not (SERVER or Game.IsSingleplayer) then return end
 
+Hook.Add("stop", function(...)
+    LuaUserData.UnregisterType("DSSIFactionCraft.Items.Components.DfcLua2Component", true)
+    LuaUserData.UnregisterType("DSSIFactionCraft.Items.Components.DfcLuaComponent", true)
+    LuaUserData.UnregisterType("DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet", true)
+    LuaUserData.UnregisterType("DSSIFactionCraft.Items.Components.DfcNewFaction", true)
+    LuaUserData.UnregisterType("DSSIFactionCraft.Items.Components.DfcNewJob", true)
+    LuaUserData.UnregisterType("DSSIFactionCraft.Items.Components.DfcNewGear", true)
+    LuaUserData.UnregisterType("DSSIFactionCraft.CharacterUtils", true)
+    LuaUserData.UnregisterType("DSSIFactionCraft.ClientUtils", true)
+    LuaUserData.UnregisterType("DSSIFactionCraft.XMLExtensions", true)
+end)
+
 ---@string
 local path = table.pack(...)[1]
 
@@ -12,7 +24,37 @@ Hook.Add("loaded", function()
     DFC.Path = path
 
     local sandboxDisabled = pcall(function()
+        LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcLua2Component]]
+        LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcLuaComponent]]
+        LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet]]
+        LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewFaction]]
+        LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewJob]]
+        LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewGear]]
+
+        DFC.Components = {
+            DfcNewSpawnPointSet = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet]],
+            DfcNewFaction = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewFaction]],
+            DfcNewJob = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewJob]],
+            DfcNewGear = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewGear]],
+        }
+
         LuaUserData.RegisterType [[DSSIFactionCraft.CharacterUtils]]
+        local CharacterUtils = LuaUserData.CreateStatic [[DSSIFactionCraft.CharacterUtils]]
+        ---@type fun(character: Barotrauma.Character, tags: string[])
+        DFC.AddCharacterTags = CharacterUtils.AddTags
+        ---@type fun(character: Barotrauma.Character) : string[]
+        DFC.GetCharacterTags = CharacterUtils.GetTags
+
+        LuaUserData.RegisterType [[DSSIFactionCraft.ClientUtils]]
+        ---@type { GetConnectedClients: Barotrauma.Networking.Client[] }
+        DFC.ClientUtils = LuaUserData.CreateStatic [[DSSIFactionCraft.ClientUtils]]
+
+        LuaUserData.RegisterType [[DSSIFactionCraft.XMLExtensions]]
+        local XMLExtensions = LuaUserData.CreateStatic [[DSSIFactionCraft.XMLExtensions]]
+        ---@type fun(submarineElement : System.Xml.Linq.XElement, xpath : string) : System.Xml.Linq.XElement[]
+        DFC.XMLExtensions = {
+            XPathSelectElements = XMLExtensions.XPathSelectElements
+        }
     end)
     if not sandboxDisabled then
         log('DSSIFactionCraft requires the Lua sandbox to be disabled. Enable "DisableLuaSandbox" in the LuaCsForBarotrauma settings and reload the mod.', 'e')
@@ -41,34 +83,7 @@ Hook.Add("loaded", function()
         end
     end
 
-    LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet]]
-    LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewFaction]]
-    LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewJob]]
-    LuaUserData.RegisterType [[DSSIFactionCraft.Items.Components.DfcNewGear]]
-    DFC.Components = {
-        DfcNewSpawnPointSet = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewSpawnPointSet]],
-        DfcNewFaction = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewFaction]],
-        DfcNewJob = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewJob]],
-        DfcNewGear = LuaUserData.CreateStatic [[DSSIFactionCraft.Items.Components.DfcNewGear]],
-    }
-
     DFC.OverrideRespawnManager = false
-
-    local CharacterUtils = LuaUserData.CreateStatic [[DSSIFactionCraft.CharacterUtils]]
-    ---@type fun(character: Barotrauma.Character, tags: string[])
-    DFC.AddCharacterTags = CharacterUtils.AddTags
-    ---@type fun(character: Barotrauma.Character) : string[]
-    DFC.GetCharacterTags = CharacterUtils.GetTags
-
-    LuaUserData.RegisterType [[DSSIFactionCraft.ClientUtils]]
-    DFC.ClientUtils = LuaUserData.CreateStatic [[DSSIFactionCraft.ClientUtils]]
-
-    LuaUserData.RegisterType [[DSSIFactionCraft.XMLExtensions]]
-    local XMLExtensions = LuaUserData.CreateStatic [[DSSIFactionCraft.XMLExtensions]]
-    ---@type fun(submarineElement : System.Xml.Linq.XElement, xpath : string) : System.Xml.Linq.XElement[]
-    DFC.XMLExtensions = {
-        XPathSelectElements = XMLExtensions.XPathSelectElements
-    }
 
     DFC.Path = path
 
