@@ -537,6 +537,9 @@ function m:initialize()
                     if faction and faction.onJoined then faction.onJoined(spawnedCharacter) end
                     if job.onAssigned then job.onAssigned(spawnedCharacter) end
 
+                    self._characterFaction[spawnedCharacter] = faction
+                    self._characterJob[spawnedCharacter] = job
+
                     return spawnedCharacter
                 end
             end
