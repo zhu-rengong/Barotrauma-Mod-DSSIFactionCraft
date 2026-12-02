@@ -833,7 +833,7 @@ function m:selectionModeVote()
                         if self:getSelectionModeDecideWay() ~= "Vote" or self._selectionMode ~= selectionModeNone or not Game.RoundStarted then return end
 
                         local responderAccountId = responder.AccountId.StringRepresentation
-                        if option_index == 255 then
+                        if option_index == -1 then
                             self._promptedVoteForSelectionModes[responderAccountId] = nil
                             return
                         end
@@ -891,7 +891,7 @@ function m:update(deltaTime)
                     ---@param responder Barotrauma.Networking.Client
                     local function chooseCallback(option_index, responder)
                         local responderAccountId = responder.AccountId.StringRepresentation
-                        if option_index == 255 or not Game.RoundStarted then
+                        if option_index == -1 or not Game.RoundStarted then
                             self._promptedJoinFaction[responderAccountId] = nil
                             return
                         end
@@ -985,7 +985,7 @@ function m:update(deltaTime)
                     local chooseCallback = function(option_index, responder)
                         ---@type string
                         local responderAccountId = responder.AccountId.StringRepresentation
-                        if option_index == 255 or not Game.RoundStarted then
+                        if option_index == -1 or not Game.RoundStarted then
                             self._promptedAssignJob[responderAccountId] = nil
                             return
                         end
@@ -1188,7 +1188,7 @@ function m:update(deltaTime)
 
                     local chooseCallback = function(option_index, responder)
                         local responderAccountId = responder.AccountId.StringRepresentation
-                        if option_index == 255 or not Game.RoundStarted then
+                        if option_index == -1 or not Game.RoundStarted then
                             self._promptedChooseGear[clientCharacter] = nil
                             return
                         end
