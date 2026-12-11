@@ -45,6 +45,7 @@ internal static class CrewListRefreshPatch
 
         tabMenu.infoFrameHolder.ClearChildren();
         tabMenu.CreateCrewListFrame(tabMenu.infoFrameHolder);
+        tabMenu.infoFrameHolder.RectTransform.AbsoluteOffset = Point.Zero;
     }
 
     [HarmonyPatch(typeof(TabMenu), nameof(TabMenu.Update))]
