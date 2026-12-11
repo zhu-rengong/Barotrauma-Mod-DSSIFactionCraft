@@ -252,5 +252,53 @@ internal static class TabMenuCrewListPatch
             NeutralizeRowNameColor(row);
         }
     }
+
+    [HarmonyPatch(typeof(TabMenu), nameof(TabMenu.SelectElement))]
+    private static class PatchSelectElement
+    {
+        private static bool Prefix(TabMenu __instance, object userData, ref bool __result)
+        {
+            if (userData is CharacterInfo { IsOnReserveBench: true }) { return true; }
+            if (!TryGetTeam(__instance, userData, out CharacterTeamType teamID)) { return true; }
+            if (!ShouldHideDetails(teamID)) { return true; }
+
+            if (__instance.infoFrameHolder?.FindChild("SelectedCharacter") is { } preview)
+            {
+                __instance.infoFrameHolder.RemoveChild(preview);
+            }
+
+            __result = true;
+            return false;
+        }
+
+        private static bool TryGetTeam(TabMenu tabMenu, object userData, out CharacterTeamType teamID)
+        {
+            if (userData is Character character)
+            {
+                teamID = character.TeamID;
+                return true;
+            }
+
+            if (userData is CharacterInfo info)
+            {
+                teamID = info.TeamID;
+                return true;
+            }
+
+            if (userData is Client client && tabMenu.teamIDs is { Count: > 0 } teamIDs)
+            {
+                int teamIndex = tabMenu.GetTeamIndex(client);
+                if (teamIndex < 0) { teamIndex = 0; }
+                if (teamIndex < teamIDs.Count)
+                {
+                    teamID = teamIDs[teamIndex];
+                    return true;
+                }
+            }
+
+            teamID = CharacterTeamType.None;
+            return false;
+        }
+    }
 }
 #endif
