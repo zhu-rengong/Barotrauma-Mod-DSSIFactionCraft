@@ -64,3 +64,18 @@ internal static class PatchSubmarineBodyUpdate
             LockY.Contains(__instance) ? 0.0f : __instance.Body.LinearVelocity.Y);
     }
 }
+
+[HarmonyPatch(typeof(SubmarineBody), nameof(SubmarineBody.ApplyForce), new[] { typeof(Vector2) })]
+internal static class PatchSubmarineBodyApplyForce
+{
+    private static bool Prefix(SubmarineBody __instance, ref Vector2 force)
+    {
+        bool lockX = PatchSubmarineBodyUpdate.LockX.Contains(__instance);
+        bool lockY = PatchSubmarineBodyUpdate.LockY.Contains(__instance);
+        if (!lockX && !lockY) { return true; }
+
+        if (lockX) { force.X = 0.0f; }
+        if (lockY) { force.Y = 0.0f; }
+        return force != Vector2.Zero;
+    }
+}
