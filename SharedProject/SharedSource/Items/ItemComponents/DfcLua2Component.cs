@@ -239,7 +239,7 @@ end", codeFriendlyName: null);
                 args[LOCAL_NAME_IS_SINGLEPLAYER] = GameMain.IsSingleplayer;
                 args[LOCAL_NAME_IS_MULTIPLAYER] = GameMain.IsMultiplayer;
                 args[LOCAL_NAME_GET_TOTAL_TIME] = DynValue.NewCallback((ctx, args) => DynValue.NewNumber(Timing.TotalTime));
-                args[LOCAL_NAME_LUA_ITEM] = this;
+                args[LOCAL_NAME_LUA_ITEM] = item;
                 args[LOCAL_NAME_OUT] = UserData.Create(this, new OutDescriptor());
                 args[LOCAL_NAME_CLEAR] = DynValue.NewCallback(clear);
                 args[LOCAL_NAME_READ_MEMORY] = DynValue.NewCallback(readMemory);
